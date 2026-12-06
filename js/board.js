@@ -73,12 +73,15 @@ const Board = (() => {
     }
     // camera (TV): one loop that always eases toward the target
     if(opts.camera){
-      const loop = () => {
+      let lastCam = 0;
+      const tick = () => {
+        lastCam = performance.now();
         cam.x += (cam.tx - cam.x) * cam.k; cam.y += (cam.ty - cam.y) * cam.k; cam.z += (cam.tz - cam.z) * cam.k;
         place(cam.x, cam.y, cam.z);
-        requestAnimationFrame(loop);
       };
+      const loop = () => { tick(); requestAnimationFrame(loop); };
       requestAnimationFrame(loop);
+      setInterval(() => { if(performance.now() - lastCam > 50) tick(); }, 33);   // keeps following if frames pause
     }
     function camTo(x, y, z = cam.tz, speed = .08){ cam.tx = x; cam.ty = y; cam.tz = z; cam.k = speed; }
     function camSnap(x, y, z){ cam.x = cam.tx = x; cam.y = cam.ty = y; cam.z = cam.tz = z; place(x, y, z); }
@@ -176,22 +179,27 @@ const Board = (() => {
           let dh = b.h - a.h; while(dh > 180) dh -= 360; while(dh < -180) dh += 360;
           return { x:a.c[0] + (b.c[0] - a.c[0]) * u, y:a.c[1] + (b.c[1] - a.c[1]) * u, h:a.h + dh * u, corner:a.corner != null || b.corner != null };
         };
+        let iv = null;
         const finish = () => {
-          if(done) return; done = true;
+          if(done) return; done = true; clearInterval(iv);
           const p = at(1); setT(g, p.x, p.y, p.h); g._anim = false;
           if(o3.follow) camTo(p.x, p.y);
           res();
         };
         const step = now => {
           if(done) return;
-          const k = Math.min(1, (now - t0) / total);
+          const k = Math.max(0, Math.min(1, (now - t0) / total));
           const p = at(k); setT(g, p.x, p.y, p.h);
           if(o3.follow) camTo(p.x, p.y, cam.tz, .14);
           if(now - lastPuff > (p.corner ? 70 : 140)){ lastPuff = now; puff(p.x, p.y, p.h, p.corner); }
-          if(k < 1) requestAnimationFrame(step); else finish();
+          if(k >= 1) finish();
         };
-        requestAnimationFrame(step);
-        setTimeout(finish, total + 250);
+        // frames come from requestAnimationFrame AND a timer, so the drive always plays even if the browser pauses frames
+        let lastT = 0;
+        const raf = now => { if(done) return; lastT = performance.now(); step(now); if(!done) requestAnimationFrame(raf); };
+        requestAnimationFrame(raf);
+        iv = setInterval(() => { const n = performance.now(); if(n - lastT > 40) step(n); }, 30);
+        setTimeout(finish, total + 1500);
       });
     }
     function puff(x, y, h, big){

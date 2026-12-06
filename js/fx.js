@@ -24,11 +24,13 @@ const FX = (() => {
   // run a frame loop for ms; fn(t 0..1, elapsed ms). Always finishes, even if frames are throttled.
   function play(ms, fn){
     return new Promise(res => {
-      const t0 = performance.now(); let done = false;
-      const end = () => { if(done) return; done = true; try{ fn(1, ms); }catch(e){} res(); };
-      const step = now => { if(done) return; const e = now - t0; const k = Math.min(1, e / ms); try{ fn(k, e); }catch(err){ return end(); } if(k < 1) requestAnimationFrame(step); else end(); };
-      requestAnimationFrame(step);
-      setTimeout(end, ms + 400);
+      const t0 = performance.now(); let done = false, last = 0, iv = null;
+      const end = () => { if(done) return; done = true; clearInterval(iv); try{ fn(1, ms); }catch(e){} res(); };
+      const step = now => { if(done) return; last = performance.now(); const e = Math.max(0, now - t0); const k = Math.min(1, e / ms); try{ fn(k, e); }catch(err){ return end(); } if(k >= 1) end(); };
+      const raf = now => { step(now); if(!done) requestAnimationFrame(raf); };
+      requestAnimationFrame(raf);
+      iv = setInterval(() => { if(performance.now() - last > 45) step(performance.now()); }, 30);
+      setTimeout(end, ms + 1500);
     });
   }
 
@@ -161,5 +163,100 @@ const FX = (() => {
     o.remove();
   }
 
-  return { dice, drs, GEARCOL };
+
+  /* ---------------------------------------------------------------- overtake: a 3D pass between two cars */
+  function numberTex(T, num, color){
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(128, 64, 120, 58, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#111'; g.font = '900 92px Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(num), 128, 70);
+    const t = new T.CanvasTexture(c); t.anisotropy = 4; return t;
+  }
+  function makeCar(T, color, number){
+    const car = new T.Group();
+    const paint = new T.MeshStandardMaterial({ color:new T.Color(color), metalness:.45, roughness:.32 });
+    const dark = new T.MeshStandardMaterial({ color:0x17181c, roughness:.55, metalness:.3 });
+    const tyre = new T.MeshStandardMaterial({ color:0x111113, roughness:.85 });
+    const box = (x, y, z, w, h, d, m, ry = 0) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.y = ry; car.add(b); return b; };
+    // tub, engine cover, nose, sidepods
+    box(0, .38, 0, 2.6, .34, .78, paint);
+    box(-.75, .62, 0, 1.5, .28, .5, paint);
+    const nose = new T.Mesh(new T.CylinderGeometry(.12, .3, 1.5, 12), paint); nose.rotation.z = Math.PI / 2; nose.position.set(1.95, .32, 0); car.add(nose);
+    box(-.15, .36, .55, 1.4, .3, .38, paint); box(-.15, .36, -.55, 1.4, .3, .38, paint);
+    // front and rear wings
+    box(2.6, .14, 0, .42, .05, 2.0, paint); box(2.6, .2, .98, .45, .2, .04, dark); box(2.6, .2, -.98, .45, .2, .04, dark);
+    box(-1.95, 1.0, 0, .48, .07, 1.7, paint); box(-1.85, 1.1, 0, .3, .05, 1.7, dark);
+    box(-1.95, .78, .86, .55, .55, .04, dark); box(-1.95, .78, -.86, .55, .55, .04, dark);
+    box(-1.75, .62, 0, .12, .5, .1, dark);
+    // halo + helmet
+    const halo = new T.Mesh(new T.TorusGeometry(.32, .035, 8, 24, Math.PI), dark); halo.rotation.set(Math.PI / 2, 0, Math.PI / 2); halo.position.set(.15, .78, 0); car.add(halo);
+    const helmet = new T.Mesh(new T.SphereGeometry(.17, 16, 12), new T.MeshStandardMaterial({ color:0xffffff, roughness:.25 })); helmet.position.set(-.05, .78, 0); car.add(helmet);
+    // number roundels (engine cover sides + nose top)
+    const tex = numberTex(T, number, color);
+    const nm = new T.MeshBasicMaterial({ map:tex, transparent:true });
+    const p1 = new T.Mesh(new T.PlaneGeometry(.62, .31), nm); p1.position.set(-.8, .64, .252); car.add(p1);
+    const p2 = new T.Mesh(new T.PlaneGeometry(.62, .31), nm); p2.position.set(-.8, .64, -.252); p2.rotation.y = Math.PI; car.add(p2);
+    const p3 = new T.Mesh(new T.PlaneGeometry(.5, .25), nm); p3.rotation.x = -Math.PI / 2; p3.rotation.z = -Math.PI / 2; p3.position.set(1.45, .52, 0); car.add(p3);
+    // wheels
+    const wg = new T.CylinderGeometry(.36, .36, .36, 24), wheels = [];
+    [[1.55, .92], [1.55, -.92], [-1.35, .95], [-1.35, -.95]].forEach(([x, z]) => {
+      const w = new T.Group(); w.position.set(x, .36, z);
+      const m = new T.Mesh(wg, tyre); m.rotation.x = Math.PI / 2; w.add(m);
+      const rim = new T.Mesh(new T.BoxGeometry(.5, .06, .37), paint); w.add(rim);
+      car.add(w); wheels.push(w);
+    });
+    car.userData.wheels = wheels;
+    return car;
+  }
+  async function overtake(host, { a, b, text = '', sub = '' } = {}){
+    const o = overlay(host, 'fx-ot');
+    o.style.setProperty('--c', a.color);
+    o.innerHTML = `<div class="fx-ot-text"><b>${text || 'OVERTAKE!'}</b><span>${sub}</span></div>`;
+    const r = renderer();
+    if(!r){ o.classList.add('flat'); await wait(2400); o.classList.add('out'); await wait(300); o.remove(); return; }
+    const { T, rnd } = r;
+    const w = host.clientWidth, h = host.clientHeight;
+    rnd.setSize(w, h); o.prepend(rnd.domElement);
+    const scene = new T.Scene(); scene.fog = new T.Fog(0xcfe0f0, 24, 60);
+    scene.background = new T.Color(0xcfe0f0);
+    const cam = new T.PerspectiveCamera(34, w / h, .1, 200);
+    scene.add(new T.HemisphereLight(0xffffff, 0x8a8f99, .95));
+    const sun = new T.DirectionalLight(0xffffff, 1.1); sun.position.set(5, 9, 6); scene.add(sun);
+    // track: asphalt, kerbs, grass, lane dashes that stream past
+    const ground = new T.Mesh(new T.PlaneGeometry(400, 60), new T.MeshStandardMaterial({ color:0x6fae5a, roughness:1 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -.01; scene.add(ground);
+    const road = new T.Mesh(new T.PlaneGeometry(400, 7.2), new T.MeshStandardMaterial({ color:0x55585f, roughness:.9 })); road.rotation.x = -Math.PI / 2; scene.add(road);
+    const movers = [];
+    const kerbMat = [new T.MeshStandardMaterial({ color:0xe3262e }), new T.MeshStandardMaterial({ color:0xffffff })];
+    for(let i = 0; i < 80; i++){
+      for(const z of [3.75, -3.75]){ const k = new T.Mesh(new T.BoxGeometry(1, .05, .5), kerbMat[i % 2]); k.position.set(-40 + i, .02, z); scene.add(k); movers.push(k); }
+    }
+    for(let i = 0; i < 26; i++){ const d = new T.Mesh(new T.BoxGeometry(1.6, .02, .12), new T.MeshBasicMaterial({ color:0xf2f2f2 })); d.position.set(-40 + i * 3.2, .015, 0); scene.add(d); movers.push(d); }
+    for(let i = 0; i < 14; i++){ const bb = new T.Mesh(new T.BoxGeometry(2.2, 1, .3), new T.MeshStandardMaterial({ color:i % 2 ? 0x2f6fe0 : 0xffffff })); bb.position.set(-40 + i * 6, .5, -6.2); scene.add(bb); movers.push(bb); }
+    const ca = makeCar(T, a.color, a.number), cb = makeCar(T, b.color, b.number);
+    scene.add(ca); scene.add(cb);
+    const shadowM = new T.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:.28 });
+    for(const c of [ca, cb]){ const sh = new T.Mesh(new T.PlaneGeometry(5, 2.2), shadowM); sh.rotation.x = -Math.PI / 2; sh.position.y = .02; c.add(sh); }
+    if(window.Sound) setTimeout(() => Sound.play('flyby', .9), 700);
+    const D = 3600, speed = .55;
+    await play(D, (k, e) => {
+      // a starts behind b in b's slipstream, pulls out, draws alongside, then clears it
+      const t = ease(Math.min(1, e / (D * .82)));
+      const ax = -6.5 + 13 * t, az = 1.6 * Math.min(1, Math.max(0, (t - .08) / .3)) - .2 * Math.max(0, (t - .85) / .15);
+      ca.position.set(ax, 0, az); cb.position.set(0, 0, -.1);
+      ca.rotation.y = -.12 * Math.sin(Math.min(1, Math.max(0, (t - .08) / .3)) * Math.PI);
+      for(const m of movers){ m.position.x -= speed; if(m.position.x < -40) m.position.x += 80; }
+      for(const c of [ca, cb]) for(const wl of c.userData.wheels) wl.rotation.z -= .5;
+      // camera: low, beside the track, tracking between the two cars
+      const mid = (ax + 0) / 2;
+      cam.position.set(mid - 4 + e / D * 3, 2.7, 13.5 - e / D * 1.8); cam.lookAt(mid + .8, .3, 0);
+      if(e > 900) o.classList.add('show');
+      if(e > D - 350) o.classList.add('out');
+      rnd.render(scene, cam);
+    });
+    scene.traverse(x => { if(x.geometry) x.geometry.dispose(); if(x.material && x.material.map) x.material.map.dispose(); });
+    o.remove();
+  }
+
+  return { dice, drs, overtake, GEARCOL };
 })();

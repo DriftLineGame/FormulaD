@@ -119,6 +119,7 @@ class Car:
         self.repair = 0
         self.drs_ok = False             # passed DRS detection (tunnel zone) with a car ahead in it
         self.radio_used = {}            # lap -> radio calls used
+        self.slip_chain = 0
         if adv:
             self.wp = dict(build or ADV_WP)
             self.wp_start = dict(self.wp)
@@ -217,8 +218,8 @@ class Race:
             self.ev("drs_detect", pid=c.pid, ahead=ahead.pid)
         if z is None or not c.drs_ok or ahead is None:      # the race leader never gets DRS
             return False
-        if c.crossings < self.t.drs[z].get("fromLap", 1):
-            return False
+        if self.t.drs[z].get("fromLap", 1) > 1 and c.crossings < 1:
+            return False        # start straight: not off the grid (the zone straddles the line, so lap 1's run to the line counts)
         return self.drs_bonus(c) > 0
 
     def set_drs(self, pid, on):
@@ -577,6 +578,8 @@ class Race:
         opts = []
         full = [s for s, r in reach.items() if r["steps"] == N]
         for s, r in reach.items():
+            if slip and r["steps"] == 0:
+                continue       # staying put is "No slipstream"
             if great_start and r["steps"] != N and full:
                 continue
             ev = self.eval_path(c, r["path"])
@@ -599,7 +602,7 @@ class Race:
             ev = self.eval_path(c, pit["path"])
             opts.append(dict(to="PIT", steps=pit["steps"], path=pit["path"], brake={}, penalty=ev["penalty"],
                              elim=ev["elim"], debris=ev["debris"], spin=False, over=ev["over"], corner_entry=False, finish=False))
-        if not full and not any(o["to"] == "PIT" for o in opts):
+        if opts and not full and not any(o["to"] == "PIT" for o in opts):
             # blocked: only the furthest reachable spaces are real choices
             best = max(o["steps"] for o in opts)
             opts = [o for o in opts if o["steps"] == best] or opts
@@ -641,7 +644,8 @@ class Race:
             return False
         if to == "SKIP" and self.phase == "slip":
             self.ev("slip_no", pid=pid)
-            return self._after_move(c)
+            self._after_move(c)
+            return True
         opt = next((o for o in self.pending["options"] if o["to"] == to), None)
         if not opt:
             return False

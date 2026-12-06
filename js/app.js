@@ -107,6 +107,8 @@ function onMessage(m){
   }
   else if(m.t === 'closed'){ toast(m.msg, true); store.remove('seat'); S = null; if(role === 'player'){ Phone.me = null; go('home'); } else render(); }
   else if(m.t === 'radio'){ Phone.radioReply(m); }
+  else if(m.t === 'team'){ Phone.teamMsg(m.msg); }
+  else if(m.t === 'teamlog'){ Phone.teamLog(m.msgs || []); }
   else if(m.t === 'kicked'){ toast('The host removed you from this room.'); store.remove('seat'); Phone.me = null; S = null; go('home'); }
 }
 
@@ -188,6 +190,7 @@ addEventListener('hashchange', () => { if(!location.hash.startsWith('#' + (role 
 const Phone = (() => {
   let me = null, built = null, board = null, tab = 'drive', sel = null, plan = null, myEv = 0, revealUntil = 0, revealRoll = null;
   let radioLog = [], radioBusy = false, radioLeft = null, lastKey = '', rolling = false;
+  let teamLog = [], teamUnread = 0, radioMode = 'eng', teamDraft = '';
   function myCar(){ return S && S.race && S.race.cars[me]; }
 
   function render(){
@@ -232,7 +235,7 @@ const Phone = (() => {
         <span class="muted small">${p.build ? 'Saved. You can still change it.' : 'Not saved yet: you\'ll drive the standard car.'}</span></div>` : ''}
       <div class="card stack"><h3>This race</h3>
         <div class="row"><span class="pill">${st.mode === 'advanced' ? 'Advanced rules' : 'Beginner rules'}</span><span class="pill">${st.laps} lap${st.laps > 1 ? 's' : ''}</span>${st.drs ? '<span class="pill on">DRS</span>' : ''}${st.radio ? '<span class="pill on">Team radio</span>' : ''}<span class="pill">${st.timer ? st.timer + 's timer' : 'No timer'}</span></div>
-        <ul class="small" style="padding-left:18px;display:grid;gap:4px;color:#d7dbe2">${Rules.custom(st)}</ul>
+        <ul class="small" style="padding-left:18px;display:grid;gap:4px;color:var(--ink2)">${Rules.custom(st)}</ul>
         <div class="row"><button class="btn sm" id="lRules">Learn the rules</button><button class="btn sm" id="lCheat">Cheat sheet</button></div></div>
       <div class="card"><span class="label">Drivers (${S.players.length}/10)</span><div class="plist">${S.players.map(q => `<div class="prow"><span class="numchip" style="background:${q.color};color:${Board.contrast(q.color)}">${esc(q.number)}</span><span class="nm">${esc(q.name)}${q.bot ? ' (bot)' : ''}</span>${st.teams ? `<span class="muted small">${esc(teamName(q.team))}</span>` : ''}</div>`).join('')}</div></div>
       <button class="btn ghost" id="leave">Leave room</button>
@@ -249,7 +252,7 @@ const Phone = (() => {
       const cur = { ...b }, lim = k => k === 'tires' ? [1, 14] : [1, 7];
       const upd = () => {
         const sum = Object.values(cur).reduce((a, v) => a + v, 0);
-        $('#buildSum').textContent = `${sum} / 20 WP`; $('#buildSum').style.color = sum === 20 ? '#7be09c' : '#ffb3ae';
+        $('#buildSum').textContent = `${sum} / 20 WP`; $('#buildSum').style.color = sum === 20 ? '#1d7a43' : '#b3261e';
         $('#buildSave').disabled = sum !== 20;
         $('#build').querySelectorAll('.part').forEach((row, i) => { const k = PARTS[i][0]; row.querySelector('b').textContent = cur[k]; row.querySelector('i').style.width = cur[k] / lim(k)[1] * 100 + '%'; });
       };
@@ -299,8 +302,8 @@ const Phone = (() => {
   function tabs(){
     const r = S.race, mine = r.pending && r.pending.pid === me;
     const list = [['drive', mine ? 'Drive · your turn' : 'Drive'], ['eng', 'Engineer']];
-    if(S.settings.radio) list.push(['radio', 'Radio']);
-    $('#pTabs').innerHTML = list.map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? 'sel' : ''}${k === 'drive' && mine && tab !== 'drive' ? ' ping' : ''}">${n}</button>`).join('');
+    if(S.settings.radio || teamOn()) list.push(['radio', 'Radio']);
+    $('#pTabs').innerHTML = list.map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? 'sel' : ''}${k === 'drive' && mine && tab !== 'drive' ? ' ping' : ''}">${n}${k === 'radio' && teamUnread ? `<i class="badge">${teamUnread}</i>` : ''}</button>`).join('');
     $('#pTabs').querySelectorAll('button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   }
 
@@ -328,7 +331,8 @@ const Phone = (() => {
     const status = c && c.status === 'finished' ? `Finished P${c.rank}` : c && c.status === 'out' ? 'Out' : `P${pos}<small>/${order.length}</small>`;
     $('#pTop').innerHTML = `<span class="numchip big" style="background:${p.color};color:${Board.contrast(p.color)}">${esc(p.number)}</span>
       <div class="grow"><b>${esc(p.name)}</b><span class="muted small">Lap ${c ? lapOf(c, r.laps) : 1} of ${r.laps}${c && c.gear ? ` · gear ${c.gear}` : ''}</span></div>
-      <div class="bigpos">${status}</div>`;
+      <div class="bigpos">${status}</div><button class="rulesbtn" id="pRules" aria-label="Cheat sheet and rules"><b>?</b><span>Rules</span></button>`;
+    $('#pRules').onclick = () => rulesSheet();
     tabs();
     cornerChip(c);
     dock();
@@ -570,34 +574,83 @@ const Phone = (() => {
     </div>`;
   }
 
-  /* ---------- radio tab */
+  /* ---------- radio tab: engineer + teammate chat */
+  function teamOn(){ const p = player(me); return !!(S && S.settings.teams && p && p.team != null); }
+  function mate(){ const p = player(me); return p ? S.players.find(q => q.pid !== me && q.team === p.team) : null; }
+  function rulesSheet(){
+    const st = S.settings;
+    sheet('Cheat sheet', `<div class="tabs" id="rsTabs"><button class="sel" data-r="cheat">Cheat sheet</button><button data-r="learn">Full rules</button><button data-r="race">This race</button></div><div id="rsBody" style="margin-top:12px">${Rules.cheat(st)}</div>`);
+    const body = $('#rsBody');
+    document.querySelectorAll('#rsTabs button').forEach(b => b.onclick = () => {
+      document.querySelectorAll('#rsTabs button').forEach(x => x.classList.toggle('sel', x === b));
+      body.innerHTML = b.dataset.r === 'cheat' ? Rules.cheat(st) : b.dataset.r === 'learn' ? Rules.learn(st) : `<ul class="small" style="padding-left:18px;display:grid;gap:6px">${Rules.custom(st)}</ul>`;
+    });
+  }
   function radioPane(){
     const pane = $('#paneRadio'); if(!pane || !S.race) return;
+    const eng = !!S.settings.radio, team = teamOn();
+    if(!eng) radioMode = 'team'; else if(!team) radioMode = 'eng';
+    if(radioMode === 'team'){ teamUnread = 0; tabs(); }
     const r = S.race, per = S.settings.radioPerLap, used = (r.radioUsed || {})[me] || 0;
     const left = per ? Math.max(0, per - used) : null;
-    const qs = r.radioQ || [];
-    const sig = JSON.stringify([radioLog.length, left, radioBusy]);
+    const qs = r.radioQ || [], tm = mate();
+    const sig = JSON.stringify([radioMode, radioLog.length, left, radioBusy, teamLog.length, tm && tm.name]);
     if(pane.dataset.sig === sig) return;
+    const inp = $('#teamIn'); if(inp) teamDraft = inp.value;
     pane.dataset.sig = sig;
-    pane.innerHTML = `<div class="radiohead"><div><b>Team radio</b><span class="muted small">Your engineer answers with your exact numbers.</span></div><span class="pill ${left === 0 ? 'red' : 'on'}">${left == null ? 'Unlimited' : `${left} call${left === 1 ? '' : 's'} left this lap`}</span></div>
-      <div class="radiolog scroll" id="radioLog">${radioLog.map(m => `<div class="bubble ${m.who}">${m.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>`).join('') || '<p class="muted small" style="padding:12px">Pick a message below. Calls reset every lap.</p>'}${radioBusy ? '<div class="bubble eng typing"><p>…</p></div>' : ''}</div>
-      <div class="radioqs">${qs.map(([id, txt]) => `<button data-q="${id}" ${left === 0 || radioBusy ? 'disabled' : ''}>${esc(txt)}</button>`).join('')}</div>`;
-    const lg = $('#radioLog'); lg.scrollTop = lg.scrollHeight;
-    pane.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
-      radioLog.push({ who:'me', lines:[b.textContent] }); radioBusy = true; radioPane();
-      Net.send({ t:'radio', q:b.dataset.q });
-      setTimeout(() => { if(radioBusy){ radioBusy = false; radioPane(); } }, 6000);
-    });
+    const switcher = eng && team ? `<div class="rswitch"><button data-m="eng" class="${radioMode === 'eng' ? 'sel' : ''}">Engineer</button><button data-m="team" class="${radioMode === 'team' ? 'sel' : ''}">Teammate${tm ? ' · ' + esc(tm.name) : ''}</button></div>` : '';
+    if(radioMode === 'eng'){
+      pane.innerHTML = `${switcher}<div class="radiohead"><div><b>Team radio</b><span class="muted small">Your engineer answers with your exact numbers.</span></div><span class="pill ${left === 0 ? 'red' : 'on'}">${left == null ? 'Unlimited' : `${left} call${left === 1 ? '' : 's'} left this lap`}</span></div>
+        <div class="radiolog scroll" id="radioLog">${radioLog.map(m => `<div class="bubble ${m.who}">${m.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>`).join('') || '<p class="muted small" style="padding:12px">Pick a message below. Calls reset every lap.</p>'}${radioBusy ? '<div class="bubble eng typing"><p>…</p></div>' : ''}</div>
+        <div class="radioqs">${qs.map(([id, txt]) => `<button data-q="${id}" ${left === 0 || radioBusy ? 'disabled' : ''}>${esc(txt)}</button>`).join('')}</div>`;
+      pane.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
+        radioLog.push({ who:'me', lines:[b.textContent] }); radioBusy = true; radioPane();
+        Net.send({ t:'radio', q:b.dataset.q });
+        setTimeout(() => { if(radioBusy){ radioBusy = false; radioPane(); } }, 6000);
+      });
+    } else {
+      const quick = ['Let me past', 'I\'ll hold them up', 'Pitting this lap', 'Go for it!', 'Watch your tires', 'Block the inside'];
+      pane.innerHTML = `${switcher}<div class="radiohead"><div><b>Team chat${tm ? ' with ' + esc(tm.name) : ''}</b><span class="muted small">Private: only your teammate sees this.</span></div></div>
+        <div class="radiolog scroll" id="radioLog">${teamLog.map(m => `<div class="bubble ${m.pid === me ? 'me' : 'mate'}">${m.pid === me ? '' : `<em>${esc(m.name)}</em>`}<p>${esc(m.text)}</p></div>`).join('') || `<p class="muted small" style="padding:12px">${tm ? `Plan with ${esc(tm.name)}: who leads, who blocks, when to pit.` : 'No teammate yet.'}</p>`}</div>
+        <div class="radioqs quick">${quick.map(q => `<button data-quick="${esc(q)}" ${tm ? '' : 'disabled'}>${esc(q)}</button>`).join('')}</div>
+        <form class="chatbar" id="teamForm"><input id="teamIn" maxlength="200" placeholder="${tm ? 'Message ' + esc(tm.name) + '…' : 'No teammate yet'}" autocomplete="off" ${tm ? '' : 'disabled'}><button class="btn go" ${tm ? '' : 'disabled'}>Send</button></form>`;
+      const inp2 = $('#teamIn'); inp2.value = teamDraft;
+      const sendTxt = t => { t = t.trim(); if(!t) return; Net.send({ t:'team', text:t }); teamDraft = ''; inp2.value = ''; };
+      $('#teamForm').onsubmit = e => { e.preventDefault(); sendTxt(inp2.value); };
+      pane.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => sendTxt(b.dataset.quick));
+    }
+    pane.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { radioMode = b.dataset.m; radioPane(); });
+    const lg = $('#radioLog'); if(lg) lg.scrollTop = lg.scrollHeight;
   }
   function radioReply(m){
     radioBusy = false;
     radioLog.push({ who:'eng', lines:m.lines || [] });
     radioLog = radioLog.slice(-30);
-    if(tab === 'radio') radioPane(); else toast('Radio: your engineer replied.', true);
+    if(tab === 'radio' && radioMode === 'eng') radioPane(); else toast('Radio: your engineer replied.', true);
     try{ navigator.vibrate && navigator.vibrate([30, 40, 30]); }catch(e){}
   }
+  function teamMsg(m){
+    if(!m || teamLog.some(x => x.id === m.id)) return;
+    teamLog.push(m); teamLog = teamLog.slice(-60);
+    const viewing = tab === 'radio' && radioMode === 'team' && !document.hidden;
+    if(m.pid !== me && !viewing){ teamUnread++; teamAlert(m); }
+    if(built === 'race'){ tabs(); if(tab === 'radio') radioPane(); }
+  }
+  function teamLog_(list){ teamLog = list.slice(-60); if(built === 'race' && tab === 'radio') radioPane(); }
+  function teamAlert(m){
+    document.querySelectorAll('.teamalert').forEach(x => x.remove());
+    const p = player(m.pid);
+    const a = document.createElement('div'); a.className = 'teamalert';
+    a.innerHTML = `<span class="numchip" style="background:${p ? p.color : '#888'};color:${p ? Board.contrast(p.color) : '#fff'}">${p ? esc(p.number) : ''}</span><div class="grow"><small>Teammate · ${esc(m.name)}</small><b>${esc(m.text)}</b></div><button class="btn sm go">Reply</button>`;
+    a.querySelector('button').onclick = e => { e.stopPropagation(); a.remove(); radioMode = 'team'; if(built === 'race') setTab('radio'); };
+    a.onclick = () => a.remove();
+    document.body.appendChild(a);
+    try{ navigator.vibrate && navigator.vibrate([80, 60, 80]); }catch(e){}
+    try{ Sound.play('radio', .5); }catch(e){}
+    setTimeout(() => a.remove(), 7000);
+  }
 
-  return { render, radioReply, get me(){ return me; }, set me(v){ me = v; built = null; } };
+  return { render, radioReply, teamMsg, teamLog:teamLog_, get me(){ return me; }, set me(v){ me = v; built = null; teamLog = []; teamUnread = 0; } };
 })();
 
 /* =================================================================== HOST */
@@ -703,7 +756,7 @@ const Host = (() => {
 /* =================================================================== TV */
 const TV = (() => {
   let board = null, mode = null, queue = [], busy = false, seen = 0, lastState = null, car3d = null, alt = 0;
-  let shown = null, activePid = null, flyStarted = false, recvAt = Date.now(), busySince = 0;
+  let shown = null, activePid = null, flyStarted = false, recvAt = Date.now(), busySince = 0, gen = 0;
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   function boot(){
@@ -712,7 +765,7 @@ const TV = (() => {
     setInterval(() => { alt = Math.floor(Date.now() / 60000) % 2; if(mode === 'race') tower(); }, 5000);
     setInterval(() => islandTimer(), 250);
     // watchdog: never let the playback get stuck
-    setInterval(() => { if(busy && Date.now() - busySince > 20000){ busy = false; queue.length = 0; shown = null; syncCars(); ack(); } }, 2000);
+    setInterval(() => { if(busy && Date.now() - busySince > 25000){ gen++; busy = false; queue.length = 0; shown = null; syncCars(); ack(); } }, 2000);
   }
   function soundGate(root){
     if(Sound.on) return;
@@ -786,7 +839,7 @@ const TV = (() => {
         <div class="rules" id="lRules"></div>
       </div>
       <div class="right"><div class="car3d" id="car3d"></div><div class="drivers" id="drivers"></div>
-        <div class="foot"><img src="assets/sdg-logo.png" alt=""><span>Formula D © Éric Randall &amp; Laurent Lavaur · Asmodee · Schulz Design Group · <b style="color:#c8cfdb">Made and powered by SCODE</b> · ${esc(S.version)}</span></div></div></div>`;
+        <div class="foot"><img src="assets/sdg-logo.png" alt=""><span>Formula D © Éric Randall &amp; Laurent Lavaur · Asmodee · Schulz Design Group · <b style="color:var(--ink)">Made and powered by SCODE</b> · ${esc(S.version)}</span></div></div></div>`;
     soundGate(root);
     try{ new QRCode($('#qr'), { text:joinUrl, width:512, height:512, correctLevel:QRCode.CorrectLevel.M }); }catch(e){ $('#qr').textContent = 'QR unavailable'; }
     const start3d = () => { if(!$('#car3d')) return; if(window.THREE) car3d = Car3D($('#car3d')); else setTimeout(start3d, 300); };
@@ -794,7 +847,7 @@ const TV = (() => {
   }
   function lobbyUpdate(){
     const st = S.settings, rl = $('#lRules'); if(!rl) return;
-    rl.innerHTML = `<div style="font-weight:900;font-size:1.6vw;color:#fff">${st.mode === 'advanced' ? 'Advanced rules' : 'Beginner rules'} · ${st.laps} lap${st.laps > 1 ? 's' : ''} · Monaco${st.drs ? ' · DRS' : ''}</div><ul style="padding-left:1.4vw;display:grid;gap:.3vw">${Rules.custom(st)}</ul>`;
+    rl.innerHTML = `<div style="font-weight:900;font-size:1.6vw;color:var(--ink)">${st.mode === 'advanced' ? 'Advanced rules' : 'Beginner rules'} · ${st.laps} lap${st.laps > 1 ? 's' : ''} · Monaco${st.drs ? ' · DRS' : ''}</div><ul style="padding-left:1.4vw;display:grid;gap:.3vw">${Rules.custom(st)}</ul>`;
     $('#drivers').innerHTML = S.players.map(p => `<div class="dcard" style="border-color:${p.color}"><div class="ph" style="${phStyle(p)}">${p.photo ? '' : initials(p)}</div><div><b>${esc(p.name)}</b><span>#${esc(p.number)}${st.teams && p.team != null ? ' · ' + esc(teamName(p.team)) : ''}${p.bot ? ' · bot' : ''}</span></div></div>`).join('')
       || '<div class="muted" style="font-size:1.3vw">Waiting for drivers…</div>';
     if(car3d) car3d.colors(S.players.map(p => p.color));
@@ -893,9 +946,11 @@ const TV = (() => {
   async function pump(){
     if(busy || !board || !board.data) return;
     busy = true; busySince = Date.now();
+    const my = gen;
     try{
-      while(queue.length){ const e = queue.shift(); busySince = Date.now(); await play(e); ack(); }
+      while(queue.length && my === gen){ const e = queue.shift(); busySince = Date.now(); await play(e); if(my !== gen) return; ack(); }
     }catch(err){ ErrorReport.report(err, 'tv'); }
+    if(my !== gen) return;        // the watchdog took over
     busy = false;
     syncCars(); ack();
     const r = lastState && lastState.race;
@@ -1014,8 +1069,12 @@ const TV = (() => {
     const was = before.indexOf(e.pid), now = after.indexOf(e.pid);
     if(was > 0 && now >= 0 && now < was){
       const passed = before.slice(now, was).filter(x => x !== e.pid).map(x => player(x)).filter(Boolean);
-      if(now === 0){ Sound.play('crowd', .8); await banner(`${p.name} TAKES THE LEAD!`, 'win', 2600, true); }
-      else if(passed.length){ Sound.play('crowd', .5); await banner(`${p.name} passes ${passed.map(x => x.name).join(' and ')}!`, 'good', 2000); }
+      if(passed.length){
+        const names = passed.map(x => x.name).join(' and ');
+        Sound.play('crowd', now === 0 ? .8 : .5);
+        await FX.overtake($('#stage'), { a:{ color:p.color, number:p.number }, b:{ color:passed[0].color, number:passed[0].number },
+          text:now === 0 ? 'INTO THE LEAD!' : 'OVERTAKE!', sub:`${p.name} passes ${names}` });
+      }
     }
     const end = board.data.byId[e.path[e.path.length - 1]];
     if(end && end.corner == null && !end.pit){

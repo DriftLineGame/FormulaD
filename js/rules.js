@@ -18,7 +18,7 @@ const Rules = (() => {
     if(s.mode === 'advanced' && s.longRepair !== false && s.laps > 3) out.push(`<li>Long race: each car gets ${s.laps - 3} repair WP to use at pit stops, on any part except tires.</li>`);
     if(s.timer) out.push(`<li>Turn timer: ${s.timer} seconds. When it runs out, the gear you've selected is rolled for you and your car takes the safest move.</li>`);
     else out.push('<li>No turn timer.</li>');
-    if(s.teams) out.push('<li>Team race: points for every finishing place; the team with the most points wins.</li>');
+    if(s.teams) out.push('<li>Team race: points for every finishing place; the team with the most points wins. Message your teammate privately in the Radio tab.</li>');
     if(s.buildCar) out.push('<li>Build your own car: spread 20 WP over the six parts before the race.</li>');
     if(s.mode === 'advanced' && s.drs) out.push('<li>DRS on: start a turn in the tunnel DRS zone with the car ahead in the zone too, and DRS is armed. Flip the DRS switch for +3 spaces (−1 per body damage) on a move that starts inside a DRS zone. The leader never gets DRS. The start straight zone works from lap 2.</li>');
     if(s.radio) out.push(`<li>Team radio on: ask your engineer up to ${s.radioPerLap ? s.radioPerLap + ' question' + (s.radioPerLap === 1 ? '' : 's') : 'unlimited questions'} per lap. Answers give facts and odds, not orders.</li>`);

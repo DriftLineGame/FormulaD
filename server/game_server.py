@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine, radio
 
 GAME_NAME = "Formula D"
-VERSION = "Beta 2.0"
+VERSION = "Beta 2.1"
 GAME_PORT = 8767
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 
@@ -136,6 +136,8 @@ class Room:
         self.race = None
         self.history = []
         self.photos = {}
+        self.team_chat = {}         # team -> [messages] (private between teammates)
+        self.team_last = {}
         self.created = now()
         self.touched = now()
         self.deadline = None
@@ -192,6 +194,7 @@ class Room:
         self.race = engine.Race(TRACK, self.settings, players)
         self.intro_until = None
         self.history = []
+        self.team_chat, self.team_last = {}, {}
         self.arm_timer()
 
     def snapshot(self):
@@ -407,6 +410,8 @@ async def handle(ws, me, m, ip):
         me.update(room=code, role="player", pid=p["pid"])
         room.socks[ws] = dict(role="player", pid=p["pid"])
         await send(ws, t="joined", code=code, pid=p["pid"], key=p["key"])
+        if team_log_for(room, p["pid"]):
+            await send(ws, t="teamlog", msgs=team_log_for(room, p["pid"]))
         return await room.broadcast()
 
     is_host = me.get("role") == "host" and me.get("room") == code
@@ -551,11 +556,42 @@ async def radio_call(room, pid, m, ws):
     await send(ws, t="radio", q=q, lines=lines, left=left)
 
 
+def team_log_for(room, pid):
+    p = room.players.get(pid)
+    if not p or not room.settings.get("teams") or p.get("team") is None:
+        return []
+    return room.team_chat.get(p["team"], [])[-60:]
+
+
+async def team_msg(room, pid, m):
+    """private chat between the two drivers of a team"""
+    p = room.players.get(pid)
+    if not p or not room.settings.get("teams") or p.get("team") is None:
+        return
+    text = " ".join(str(m.get("text") or "").split())[:200]
+    if not text:
+        return
+    last = room.team_last.get(pid, 0)
+    if time.time() - last < 0.7:
+        return
+    room.team_last[pid] = time.time()
+    msg = dict(id=secrets.token_hex(4), pid=pid, name=p["name"], text=text, ts=now())
+    log_ = room.team_chat.setdefault(p["team"], [])
+    log_.append(msg)
+    del log_[:-60]
+    for ws, v in list(room.socks.items()):
+        q = room.players.get(v.get("pid")) if v.get("role") == "player" else None
+        if q and q.get("team") == p["team"]:
+            await send(ws, t="team", msg=msg)
+
+
 async def race_action(room, pid, m, ws=None):
     r = room.race
     t = m.get("t")
     if t == "radio":
         return await radio_call(room, pid, m, ws)
+    if t == "team":
+        return await team_msg(room, pid, m)
     ent = str(m.get("entropy", ""))[:200]
     before = r.ev_id
     if r.phase == "grid" and t == "roll":
