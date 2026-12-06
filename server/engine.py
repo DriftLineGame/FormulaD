@@ -149,6 +149,7 @@ class Race:
         self.phase = "grid"             # grid | start | gear | roll | move | slip | done
         self.grid_rolls = {pid: None for pid in self.cars}
         self.grid_tied = set(self.cars)
+        self.grid_first = {}
         self.pending = None
         self.events = []
         self.ev_id = 0
@@ -211,6 +212,8 @@ class Race:
             return
         r = roll_black(entropy)
         self.grid_rolls[pid] = r
+        self.grid_first = getattr(self, "grid_first", None) or {}
+        self.grid_first.setdefault(pid, r)
         self.ev("grid_roll", pid=pid, roll=r)
         if all(self.grid_rolls[p] is not None for p in self.grid_tied):
             self._grid_resolve()
@@ -241,10 +244,16 @@ class Race:
         for i, pid in enumerate(order):
             self.cars[pid].space = self.t.grid[i]
             self.cars[pid].grid_pos = i + 1
-        self.ev("grid", order=order)
+        self.ev("grid", order=order, rolls=dict(self.grid_first or self.grid_rolls))
         self.round = 1
         self.order = order
         self.turn_idx = -1
+        self.phase = "intro"            # qualifying results + fly-over on the TV; the room calls begin()
+
+    def begin(self):
+        if self.phase != "intro":
+            return
+        self.ev("lights_out")
         self._next_turn()
 
     # ------------------------------------------------------------------ turn flow
@@ -875,6 +884,9 @@ def valid_build(b):
 
 def autoplay_step(race):
     """let a bot (or the timer) make the current decision"""
+    if race.phase == "intro":
+        race.begin()
+        return
     c = race.current()
     if race.phase == "grid":
         for pid in sorted(race.grid_tied):

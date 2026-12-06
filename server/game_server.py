@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine
 
 GAME_NAME = "Formula D"
-VERSION = "Beta 1.0"
+VERSION = "Beta 1.1"
 GAME_PORT = 8767
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 
@@ -25,6 +25,7 @@ DATA = os.path.join(HERE, "data")
 os.makedirs(DATA, exist_ok=True)
 STARTED = time.time()
 FAST = os.environ.get("FD_FAST") == "1"      # tests: bots move instantly
+INTRO_SECONDS = 0 if FAST else int(os.environ.get("FD_INTRO", "46"))            # qualifying results (30 s) + track fly-over, then lights out
 TRACK = engine.Track()
 
 
@@ -184,6 +185,7 @@ class Room:
             box = (team * 2 + sum(1 for q in players if q.get("team") == team)) if team is not None else i
             players.append(dict(pid=pid, name=p["name"], team=team, box=(9 - box) % 10, bot=p["bot"], build=p["build"]))
         self.race = engine.Race(TRACK, self.settings, players)
+        self.intro_until = None
         self.history = []
         self.arm_timer()
 
@@ -208,9 +210,15 @@ class Room:
             if any(self.is_bot(p) and r.grid_rolls.get(p) is None for p in r.grid_tied):
                 self.bot_due = time.time() + (0 if FAST else 1.0)
             return
+        if r.phase == "intro":
+            if not getattr(self, "intro_until", None):
+                self.intro_start = time.time()
+                self.intro_until = time.time() + INTRO_SECONDS
+            return
         c = r.current()
         if c and self.is_bot(c.pid):
-            self.bot_due = time.time() + (0 if FAST else (1.6 if r.phase in ("move", "slip") else 1.0))
+            # bots wait long enough for the TV to show each roll and move
+            self.bot_due = time.time() + (0 if FAST else (4.5 if r.phase in ("move", "slip") else 3.0))
         elif t:
             self.deadline = time.time() + t
 
@@ -222,7 +230,9 @@ class Room:
         r = self.race
         st = dict(code=self.code, version=VERSION, settings=self.settings, players=self.public_players(),
                   teams=self.teams, deadline=int(self.deadline * 1000) if self.deadline else None, now=now(),
-                  canUndo=bool(self.history))
+                  canUndo=bool(self.history),
+                  introStart=int(self.intro_start * 1000) if getattr(self, "intro_until", None) else None,
+                  introUntil=int(self.intro_until * 1000) if getattr(self, "intro_until", None) else None)
         if r:
             cars = {}
             for pid, c in r.cars.items():
@@ -469,6 +479,11 @@ async def handle(ws, me, m, ip):
             room.start_race()
             log(f"Room {code}: race started with {len(room.players)} drivers ({room.settings['mode']}, {room.settings['laps']} laps)")
             return await room.broadcast()
+        if t == "skipintro" and r and r.phase == "intro":
+            r.begin()
+            room.intro_until = None
+            after_change(room)
+            return await room.broadcast()
         if t == "undo" and room.history:
             room.race = room.history.pop()
             room.race.ev("undo")
@@ -554,7 +569,12 @@ async def ticker():
                 if not r or r.phase == "done":
                     continue
                 acted = False
-                if room.bot_due and t >= room.bot_due:
+                if r.phase == "intro":
+                    if room.intro_until and t >= room.intro_until:
+                        r.begin()
+                        room.intro_until = None
+                        acted = True
+                elif room.bot_due and t >= room.bot_due:
                     room.bot_due = None
                     if r.phase == "grid":
                         for pid in sorted(r.grid_tied):

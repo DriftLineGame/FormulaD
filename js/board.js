@@ -141,12 +141,13 @@ const Board = (() => {
         if(!g || g.dataset.key !== key){
           if(g) g.remove();
           g = el('g', { class:'car' }, lCars); g.dataset.key = key;
+          el('ellipse', { rx:14, ry:8.5, class:'halo', fill:p.color, 'fill-opacity':.32, stroke:'#fff', 'stroke-width':1.3 }, g);
           const inner = el('g', {}, g); carShape(inner, p.color, p.number);
           carEls[p.pid] = g;
         }
         if(!g.dataset.anim){
           const h = car.spun ? pos.h + 180 : pos.h;
-          g.setAttribute('transform', `translate(${pos.x} ${pos.y}) rotate(${h}) scale(.92)`);
+          g.setAttribute('transform', `translate(${pos.x} ${pos.y}) rotate(${h}) scale(1.12)`);
         }
         g.classList.toggle('active', opts2.active === p.pid);
         g.classList.toggle('me', opts2.me === p.pid);
@@ -167,7 +168,7 @@ const Board = (() => {
           const a = pts[i], b = pts[i + 1];
           const x = a.c[0] + (b.c[0] - a.c[0]) * u, y = a.c[1] + (b.c[1] - a.c[1]) * u;
           let dh = b.h - a.h; while(dh > 180) dh -= 360; while(dh < -180) dh += 360;
-          g.setAttribute('transform', `translate(${x} ${y}) rotate(${a.h + dh * u}) scale(.92)`);
+          g.setAttribute('transform', `translate(${x} ${y}) rotate(${a.h + dh * u}) scale(1.12)`);
           if(opts.follow) followTo(x, y);
           if(k < 1) requestAnimationFrame(step); else { delete g.dataset.anim; res(); }
         };
@@ -181,6 +182,10 @@ const Board = (() => {
       S += (s1 - S) * .12; X += (tx - X) * .12; Y += (ty - Y) * .12; clamp(); apply();
     }
     function setFollowZoom(z){ followZ = z; }
+    function setView(x, y, z){
+      cancelAnimationFrame(raf);
+      const s1 = minScale() * z; S = s1; X = view.clientWidth / 2 - x * s1; Y = view.clientHeight / 2 - y * s1; clamp(); apply();
+    }
 
     // highlight spaces (move options). cls: 'opt' | 'warn' | 'bad' | 'sel' | 'reach'
     function highlight(list){
@@ -222,7 +227,7 @@ const Board = (() => {
     function center(spaceId, z = 2.4){ const s = trackData && trackData.byId[spaceId]; if(s){ userMoved = true; lookAt(s.c[0], s.c[1], z, 500); } }
     function reset(){ userMoved = false; lookAt(W / 2, H / 2, 1, 600); }
 
-    return { fit, lookAt, setCars, animate, highlight, pathLine, setDebris, burst, onTap, spaceAt, center, reset, setFollowZoom,
+    return { fit, lookAt, setView, setCars, animate, highlight, pathLine, setDebris, burst, onTap, spaceAt, center, reset, setFollowZoom,
       get data(){ return trackData; }, carEls };
   }
   return { create, load, carShape, contrast, W, H };

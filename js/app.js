@@ -8,7 +8,8 @@ const CAR_COLORS = ['#2f8fe0','#e0453a','#2e9e57','#efc22e','#eef1f5','#ff8a1f',
 const GEARCOL = { 1:'#f2c200', 2:'#ff8a1f', 3:'#e3262e', 4:'#2e9e57', 5:'#8e44c9', 6:'#2f6fe0', black:'#16181d' };
 const LAP_SPACES = 167;
 
-let S = null;            // latest room state from the server
+let S = null;
+let clockOffset = 0;   // server time − local time            // latest room state from the server
 let role = null;         // 'home' | 'player' | 'host' | 'tv'
 let roomCode = null;
 let lastEv = 0;
@@ -54,10 +55,10 @@ function setHash(h){ if(location.hash !== h) history.replaceState(null, '', h ||
 const Sound = (() => {
   const files = { start:'start', dice:'dice', black:'black', crash:'crash', crash2:'crash2', cheer:'cheer', car:'car', radio:'radio', amb:'ambience' };
   const a = {}; let on = false;
-  function unlock(){ on = true; for(const k in files){ a[k] = new Audio(`assets/sounds/${files[k]}.mp3`); a[k].preload = 'auto'; } a.amb.loop = true; a.amb.volume = .18; a.amb.play().catch(() => {}); }
+  function unlock(){ on = true; for(const k in files){ a[k] = new Audio(`assets/sounds/${files[k]}.mp3`); a[k].preload = 'auto'; } a.amb.loop = true; a.amb.volume = .1; a.amb.play().catch(() => {}); }
   function play(k, vol = .8, max = 0){
     if(!on || !a[k]) return;
-    try{ const s = a[k].cloneNode(); s.volume = vol; s.play().catch(() => {}); if(max) setTimeout(() => { s.pause(); }, max); }catch(e){}
+    try{ const s = a[k].cloneNode(); s.volume = Math.min(1, vol * .6); s.play().catch(() => {}); if(max) setTimeout(() => { s.pause(); }, max); }catch(e){}
   }
   return { unlock, play, get on(){ return on; } };
 })();
@@ -94,7 +95,7 @@ const Net = (() => {
 })();
 
 function onMessage(m){
-  if(m.t === 'state'){ S = m.s; render(); }
+  if(m.t === 'state'){ S = m.s; clockOffset = S.now - Date.now(); render(); }
   else if(m.t === 'hosting'){ roomCode = m.code; store.set('host', { code:m.code, key:m.key }); setHash('#host/' + m.code); }
   else if(m.t === 'joined'){ roomCode = m.code; store.set('seat', { code:m.code, pid:m.pid, key:m.key }); setHash('#play/' + m.code); Phone.me = m.pid; }
   else if(m.t === 'error'){
@@ -427,6 +428,11 @@ const Phone = (() => {
       }
       return kickTimer();
     }
+    if(phase === 'intro'){
+      const pos = r.order.indexOf(me) + 1, left = S.introUntil ? Math.max(0, Math.round((S.introUntil - S.now) / 1000)) : 0;
+      dk.innerHTML = `<div class="okbox">You qualified P${pos} of ${r.order.length}.</div><p class="muted">Watch the TV: qualifying results, then a tour of the track. The race starts in about ${left} seconds.</p>`;
+      return;
+    }
     if(!mine){
       const cur = player(r.current);
       dk.innerHTML = `<div class="row"><span class="numchip" style="background:${cur ? cur.color : '#444'};color:${cur ? Board.contrast(cur.color) : '#fff'}">${cur ? esc(cur.number) : ''}</span><b class="grow">${cur ? esc(cur.name) : '…'} is driving</b><span class="pill">Round ${r.round}</span></div>
@@ -605,7 +611,8 @@ const Host = (() => {
     el.innerHTML = `
       <div class="row"><div class="grow"><span class="label">Room code</span><div style="font-size:34px;font-weight:900;letter-spacing:.12em">${esc(S.code)}</div></div><a class="btn go" href="${tvUrl}" target="fdtv" rel="noopener">Open TV window</a></div>
       <p class="muted small">Drag the TV window onto the TV and press F11 for full screen. Join on your own phone too: you drive from there.</p>
-      ${r ? `<div class="card stack"><div class="row"><b class="grow">${r.phase === 'done' ? 'Race finished' : r.phase === 'grid' ? 'Shaking for the grid' : `Round ${r.round}: ${cur ? esc(cur.name) : ''}`}</b><span class="pill">${st.mode} · ${r.laps} lap${r.laps > 1 ? 's' : ''}</span></div>
+      ${r ? `<div class="card stack"><div class="row"><b class="grow">${r.phase === 'done' ? 'Race finished' : r.phase === 'grid' ? 'Shaking for the grid' : r.phase === 'intro' ? 'Qualifying results and track tour' : `Round ${r.round}: ${cur ? esc(cur.name) : ''}`}</b><span class="pill">${st.mode} · ${r.laps} lap${r.laps > 1 ? 's' : ''}</span></div>
+          ${r.phase === 'intro' ? '<button class="btn sm go" id="hSkip">Skip the intro and start</button>' : ''}
           <div class="row"><button class="btn sm" id="hUndo" ${S.canUndo ? '' : 'disabled'}>Undo last move</button><button class="btn sm" id="hRestart">New race (same drivers)</button></div></div>` : ''}
       <div class="card stack"><div class="row"><b class="grow">Drivers (${S.players.length}/10)</b>${!r ? '<button class="btn sm" id="hBot">Add a bot</button>' : ''}</div>
         <div class="plist">${S.players.map(p => { const c = r && r.cars[p.pid];
@@ -623,6 +630,7 @@ const Host = (() => {
     on('hBot', () => Net.send({ t:'addbot' }));
     on('hStart', () => Net.send({ t:'start' }));
     on('hUndo', () => Net.send({ t:'undo' }));
+    on('hSkip', () => Net.send({ t:'skipintro' }));
     on('hRestart', () => { if(confirmBox('Start a new race with the same drivers?')) Net.send({ t:'restart' }); });
     on('hEnd', () => { if(confirmBox('End the room for everyone?')){ Net.send({ t:'end' }); store.remove('host'); roomCode = null; S = null; setHash('#host'); built = null; render(); } });
     el.querySelectorAll('[data-kick]').forEach(b => b.onclick = () => Net.send({ t:'kick', pid:b.dataset.kick }));
@@ -644,6 +652,8 @@ const Host = (() => {
 /* =================================================================== TV */
 const TV = (() => {
   let board = null, mode = null, queue = [], busy = false, seen = 0, lastState = null, car3d = null, alt = 0;
+  let shown = null;          // where each car is drawn right now (catches up event by event)
+  let flyStarted = false;
   function boot(){
     const root = $('#tv');
     root.innerHTML = `<div class="center"><div><h1>Formula D</h1><p class="muted">Connecting to room ${esc(roomCode)}…</p></div></div>`;
@@ -675,14 +685,32 @@ const TV = (() => {
       const old = S.race.events.filter(e => e.kind !== 'turn').slice(-12);
       old.forEach(e => logEv(e));
       seen = S.race.events.length ? S.race.events[S.race.events.length - 1].id : 0;
+      shown = null;
     }
     for(const e of S.race.events){ if(e.id > seen){ seen = e.id; queue.push(e); } }
-    $('#tvRound').textContent = S.race.phase === 'grid' ? 'Grid' : S.race.phase === 'done' ? 'Finished' : `Round ${S.race.round}`;
+    $('#tvRound').textContent = S.race.phase === 'grid' ? 'Grid' : S.race.phase === 'intro' ? 'Qualifying' : S.race.phase === 'done' ? 'Finished' : `Round ${S.race.round}`;
     strip();
     gridOverlay();
+    intro();
     if(!busy) pump();
   }
-  function syncCars(){ if(board && board.data && lastState && lastState.race){ board.setCars(lastState.race.cars, lastState.players, { active:lastState.race.current }); board.setDebris(lastState.race.debris); } }
+  function resetShown(){
+    shown = {};
+    const cars = lastState.race.cars;
+    for(const pid in cars) shown[pid] = { space:cars[pid].space, inBox:cars[pid].inBox, status:cars[pid].status, spun:cars[pid].spun };
+  }
+  function displayCars(){
+    const cars = lastState.race.cars, out = {};
+    for(const pid in cars) out[pid] = { ...cars[pid], ...(shown && shown[pid] ? shown[pid] : {}) };
+    return out;
+  }
+  function syncCars(){
+    if(!(board && board.data && lastState && lastState.race)) return;
+    if(!shown || (!busy && !queue.length)) resetShown();
+    board.setCars(displayCars(), lastState.players, { active:activePid });
+    board.setDebris(lastState.race.debris);
+  }
+  let activePid = null;
 
   /* ---------- lobby */
   function lobbyBuild(root){
@@ -717,6 +745,47 @@ const TV = (() => {
     ov.innerHTML = `<div style="display:grid;gap:2vw;justify-items:center"><h1 style="font-size:3vw">Shake for the grid</h1><p class="muted" style="font-size:1.3vw">Everyone shakes the black die on their phone. Highest roll takes pole.${r.gridTied.length < S.players.length ? ' Ties shake again!' : ''}</p>
       <div class="gl">${S.players.map(p => { const v = r.gridRolls[p.pid]; const waiting = r.gridTied.includes(p.pid) && v == null;
         return `<div class="gc" style="border-color:${p.color}"><div class="die${waiting ? ' tumble' : ''}"><svg viewBox="0 0 100 100"><g fill="#16181d" stroke="rgba(255,255,255,.35)" stroke-width="2.5">${dieShape('black')}</g></svg><b>${v ?? '?'}</b></div><b>${esc(p.name)}</b><span class="muted" style="font-size:.9vw">${waiting ? 'shaking…' : r.gridTied.includes(p.pid) ? '' : 'locked in'}</span></div>`; }).join('')}</div></div>`;
+  }
+
+  /* ---------- qualifying results (30 s), fly-over, lights out */
+  function intro(){
+    const r = lastState.race, stage = document.querySelector('#tv .stage'); if(!stage) return;
+    let q = $('#qualiOv');
+    if(r.phase !== 'intro' || !lastState.introUntil){ if(q) q.remove(); const t = $('#flyTag'); if(t) t.remove(); return; }
+    const startLocal = lastState.introStart - clockOffset, endLocal = lastState.introUntil - clockOffset;
+    const flyAt = startLocal + Math.max(3000, endLocal - startLocal - 16000);   // results ~30 s, then the tour
+    if(Date.now() < flyAt){
+      if(!q){
+        q = document.createElement('div'); q.id = 'qualiOv'; q.className = 'quali'; stage.appendChild(q);
+        const rolls = (r.events.find(e => e.kind === 'grid') || {}).rolls || {};
+        const order = r.order.map(pid => player(pid)).filter(Boolean);
+        q.innerHTML = `<div><h1>Qualifying results</h1><div class="qlist">${order.map((p, i) => `<div class="qrow" style="border-color:${p.color};animation-delay:${i * .25}s"><span class="p">P${i + 1}</span><div class="ph" style="${phStyle(p)}">${p.photo ? '' : initials(p)}</div><b>${esc(p.name)}</b><span>rolled ${rolls[p.pid] ?? '–'}</span></div>`).join('')}</div><div class="count" id="qCount"></div></div>`;
+        const tick = () => { const c = $('#qCount'); if(!c) return; const left = Math.max(0, Math.ceil((flyAt - Date.now()) / 1000)); c.textContent = `Track tour in ${left}s`; if(left > 0) setTimeout(tick, 500); else intro(); };
+        tick();
+        setTimeout(() => intro(), Math.max(0, flyAt - Date.now()) + 50);
+      }
+      return;
+    }
+    if(q) q.remove();
+    if(!flyStarted){ flyStarted = true; flyover(Math.max(4000, endLocal - Date.now() - 2500)); }
+  }
+  function flyover(ms){
+    const d = board && board.data; if(!d) return;
+    const tag = document.createElement('div'); tag.id = 'flyTag'; tag.className = 'flytag'; tag.textContent = 'Monaco · track tour';
+    document.querySelector('#tv .stage').appendChild(tag);
+    const pts = d.spaces.filter(s => s.lane === 0).sort((a, b) => a.i - b.i);
+    const fin = pts.findIndex(s => s.id === d.finish);
+    const loop = pts.slice(fin).concat(pts.slice(0, fin + 1)).map(s => s.c);
+    const t0 = performance.now();
+    const step = t => {
+      const k = Math.max(0, Math.min(1, (t - t0) / ms));
+      const f = k * (loop.length - 1), i = Math.floor(f), u = f - i;
+      const a = loop[i], b = loop[Math.min(loop.length - 1, i + 1)];
+      const z = 2.6 - 1.2 * Math.max(0, (k - .85) / .15);
+      board.setView(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, z);
+      if(k < 1) requestAnimationFrame(step); else { tag.remove(); board.reset(); }
+    };
+    requestAnimationFrame(step);
   }
 
   /* ---------- standings strip */
@@ -774,7 +843,7 @@ const TV = (() => {
     syncCars();
     const r = lastState && lastState.race;
     if(r && r.phase === 'done' && !document.querySelector('#tv .results')) results();
-    if(r && r.phase !== 'done' && r.phase !== 'grid'){
+    if(r && r.phase !== 'done' && r.phase !== 'grid' && r.phase !== 'intro'){
       const p = player(r.current), c = r.cars[r.current];
       if(p && c) island(p, phaseText(r, c), r.phase === 'gear' ? (r.pending.selected || c.gear || 1) : (r.phase === 'start' ? 'black' : null));
     }
@@ -784,13 +853,19 @@ const TV = (() => {
   }
   async function play(e){
     const p = e.pid ? player(e.pid) : null;
-    const quick = queue.length > 25;       // catching up: don't animate everything
+    const quick = queue.length > 40;       // catching up: don't animate everything
     switch(e.kind){
       case 'grid':
+        logEv(e);
+        if(board.data && shown) e.order.forEach((pid, i) => { const g = board.data.grid.find(x => x.pos === i + 1); if(g && shown[pid]) shown[pid].space = g.space; });
+        syncCars(); board.reset();
+        break;
+      case 'lights_out':
         Sound.play('start', .9);
-        logEv(e); syncCars(); board.reset();
-        await wait(quick ? 0 : 1800); break;
+        await banner('Lights out, and away we go!', 'good', 3200);
+        break;
       case 'turn':
+        activePid = e.pid; syncCars();
         if(!p || quick) break;
         island(p, 'Up next', null);
         await driverCard(p, e.pid);
@@ -799,17 +874,23 @@ const TV = (() => {
       case 'gear':
         logEv(e); break;
       case 'roll':
-        if(p){ island(p, `Gear ${e.gear}`, e.gear); islandDie.tumble(); Sound.play('dice', .6); await wait(quick ? 0 : 650); islandDie.land(e.roll); logEv(e); await wait(quick ? 0 : 600); }
+        if(p){ island(p, `Gear ${e.gear}`, e.gear); islandDie.tumble(); await wait(quick ? 0 : 1200); islandDie.land(e.roll); island(p, `Gear ${e.gear} · rolled ${e.roll}`, e.gear, e.roll); logEv(e); await wait(quick ? 0 : 1600); }
         break;
       case 'start_roll': case 'grid_roll':
         if(e.kind === 'start_roll' && p){ await blackDie(p, e.roll, e.result === 'stall' ? 'stalls!' : e.result === 'great' ? 'great start! +4 spaces' : 'normal start', e.result === 'stall' ? 'bad' : e.result === 'great' ? 'good' : '', quick); logEv(e); }
         break;
       case 'move':
         if(p){
-          Sound.play('car', e.steps >= 10 ? .7 : .35, 2600);
-          syncCarsExcept(e.pid);
-          await board.animate(e.pid, e.path, quick ? 20 : Math.max(90, Math.min(180, 2600 / Math.max(1, e.steps))));
+          syncCars();
+          const steps = Math.max(1, e.steps);
+          const per = quick ? 20 : Math.max(170, Math.min(340, 7000 / steps));
+          if(!quick && e.path && e.path[0]) { board.center(e.path[0], 2.1); await wait(500); }
+          Sound.play('car', e.steps >= 10 ? .7 : .4, Math.min(7000, steps * per + 400));
+          await board.animate(e.pid, e.path, per);
+          if(shown && shown[e.pid] && e.path && e.path.length){ shown[e.pid].space = e.path[e.path.length - 1]; shown[e.pid].inBox = false; }
+          syncCars();
           logEv(e);
+          await wait(quick ? 0 : 900);
         }
         break;
       case 'collision_roll':
@@ -823,23 +904,18 @@ const TV = (() => {
         break;
       case 'engine_strain': logEv(e); if(!quick) await banner('Engine strain! Cars in 5th and 6th roll', 'bad'); break;
       case 'overshoot': logEv(e); if(!quick) await banner(`${p ? p.name : ''} overshoots ${e.corner}${e.elim ? ' and is OUT' : ` by ${e.n}`}`, 'bad'); break;
-      case 'spin': logEv(e); if(!quick) await banner(`${p ? p.name : ''} spins!`, 'bad'); break;
-      case 'out': Sound.play('crash2', .9); logEv(e); syncCars(); if(!quick) await banner(`${p ? p.name : ''} is out of the race`, 'bad'); break;
-      case 'pit': logEv(e); if(e.roll && p) await blackDie(p, e.roll, e.result === 'quick' ? `quick stop: out for ${e.spaces}` : 'slow stop: waits a round', e.result === 'quick' ? 'good' : '', quick); syncCars(); break;
-      case 'finish': Sound.play('cheer', .9); logEv(e); syncCars(); if(!quick) await banner(`${p ? p.name : ''} finishes P${e.rank}!`, 'good'); break;
+      case 'spin': logEv(e); if(shown && shown[e.pid]) shown[e.pid].spun = true; syncCars(); if(!quick) await banner(`${p ? p.name : ''} spins!`, 'bad'); break;
+      case 'out': Sound.play('crash2', .9); logEv(e); if(shown && shown[e.pid]) shown[e.pid].status = 'out'; syncCars(); if(!quick) await banner(`${p ? p.name : ''} is out of the race`, 'bad'); break;
+      case 'pit': logEv(e); if(shown && shown[e.pid]){ shown[e.pid].inBox = true; shown[e.pid].space = lastState.race.cars[e.pid].space; } if(e.roll && p) await blackDie(p, e.roll, e.result === 'quick' ? `quick stop: out for ${e.spaces}` : 'slow stop: waits a round', e.result === 'quick' ? 'good' : '', quick); syncCars(); break;
+      case 'finish': Sound.play('cheer', .9); logEv(e); if(shown && shown[e.pid]) shown[e.pid].status = 'finished'; syncCars(); if(!quick) await banner(`${p ? p.name : ''} finishes P${e.rank}!`, 'good'); break;
       case 'race_over': logEv(e); if(!document.querySelector('#tv .results')) results(); break;
       case 'round': logEv(e); break;
       case 'slip_offer': logEv(e); break;
-      case 'undo': logEv(e); syncCars(); board.reset(); break;
+      case 'undo': logEv(e); queue.length = 0; shown = null; syncCars(); board.reset(); break;
       case 'timeout': logEv(e); break;
       case 'wear': logEv(e); break;
       default: break;
     }
-  }
-  function syncCarsExcept(pid){
-    const r = lastState.race, cars = { ...r.cars };
-    delete cars[pid];
-    board.setCars(cars, lastState.players.filter(p => p.pid !== pid), { active:r.current });
   }
   async function driverCard(p, pid){
     const stage = document.querySelector('#tv .stage'); if(!stage) return;
@@ -852,7 +928,7 @@ const TV = (() => {
       <div class="info"><div class="nm">${esc(p.name)}</div><div class="meta">${team ? esc(team) + ' · ' : ''}Gear ${c.gear || '–'} · ${esc(wpText(c.wp ? c : { wp:{ all:'' } }))} · Lap ${lapOf(c, lastState.race.laps)}/${lastState.race.laps}</div></div></div>`;
     stage.appendChild(d);
     if(Math.random() < .35) Sound.play('radio', .5);
-    await wait(1700);
+    await wait(2400);
     d.style.transition = 'opacity .25s'; d.style.opacity = 0; await wait(250); d.remove();
   }
   async function blackDie(p, roll, text, cls, quick){
@@ -862,23 +938,24 @@ const TV = (() => {
     box.appendChild(d);
     const t = document.createElement('div'); t.innerHTML = `<b>${esc(p.name)}</b><br><span class="muted">black die…</span>`; box.appendChild(t);
     stage.appendChild(box);
-    d.tumble(); Sound.play('black', .6, 1200);
-    await wait(900);
-    d.land(roll); t.innerHTML = `<b>${esc(p.name)}</b><br><span style="color:${cls === 'bad' ? '#ff8a80' : cls === 'good' ? '#ffd23a' : '#c8cfdb'}">${esc(text)}</span>`;
+    d.tumble();
     await wait(1300);
+    d.land(roll); t.innerHTML = `<b>${esc(p.name)}</b><br><span style="color:${cls === 'bad' ? '#ff8a80' : cls === 'good' ? '#ffd23a' : '#c8cfdb'}">${esc(text)}</span>`;
+    await wait(2300);
     box.remove();
   }
-  async function banner(text, cls){
+  async function banner(text, cls, ms = 2800){
     const stage = document.querySelector('#tv .stage'); if(!stage) return;
     const b = document.createElement('div'); b.className = 'banner ' + (cls || ''); b.textContent = text; stage.appendChild(b);
-    await wait(1900); b.remove();
+    await wait(ms); b.remove();
   }
   function logEv(e){
     const L = $('#tvLog'); if(!L) return;
     const p = e.pid ? player(e.pid) : null, n = p ? `<b>${esc(p.name)}</b>` : '';
     let txt = '', cls = '';
     switch(e.kind){
-      case 'grid': txt = 'Grid set. Lights out!'; cls = 'good'; break;
+      case 'grid': txt = 'Qualifying done: grid set'; cls = 'good'; break;
+      case 'lights_out': txt = 'Lights out!'; cls = 'good'; break;
       case 'round': txt = `Round ${e.n}`; break;
       case 'gear': txt = `${n} ${e.gear > e.old ? 'shifts up' : e.gear < e.old ? 'shifts down' : 'stays'} to gear ${e.gear}`; break;
       case 'roll': txt = `${n} rolls ${e.roll} in gear ${e.gear}`; break;
