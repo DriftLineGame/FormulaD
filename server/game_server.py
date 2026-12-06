@@ -1,0 +1,738 @@
+"""
+Formula D (SCODE digital edition) - game server.
+
+  * GAME server  on 127.0.0.1:8767 - the pages talk to it over a WebSocket (/ws). The Cloudflare
+                                     tunnel started by run.py makes it reachable from the internet.
+  * ADMIN server on 127.0.0.1:5052 - only reachable from this PC. The SCODE Hub logs in here.
+
+Rooms live in memory. A room ends when the host ends it or after 4 hours without activity;
+profile photos are deleted with the room.
+
+Run it with start-server.bat (which runs run.py), not directly, so the tunnel starts too.
+"""
+import asyncio, base64, copy, hashlib, json, os, re, secrets, sqlite3, string, sys, time
+from aiohttp import web, WSMsgType
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import engine
+
+GAME_NAME = "Formula D"
+VERSION = "Beta 1.0"
+GAME_PORT = 8767
+ADMIN_PORT = 5052
+ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(HERE, "data")
+os.makedirs(DATA, exist_ok=True)
+STARTED = time.time()
+FAST = os.environ.get("FD_FAST") == "1"      # tests: bots move instantly
+TRACK = engine.Track()
+
+
+def log(msg):
+    print(time.strftime("[%H:%M:%S] ") + msg, flush=True)
+
+
+def now():
+    return int(time.time() * 1000)
+
+
+# ------------------------------------------------------------------ database (race history + phone error reports)
+db = sqlite3.connect(os.path.join(DATA, "game.db"), isolation_level=None, check_same_thread=False)
+db.row_factory = sqlite3.Row
+db.execute("PRAGMA journal_mode=WAL")
+db.executescript("""
+CREATE TABLE IF NOT EXISTS races(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, room TEXT, mode TEXT, laps INTEGER, players INTEGER, winner TEXT, results TEXT);
+CREATE TABLE IF NOT EXISTS client_errors(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, ip TEXT, ver TEXT, place TEXT, msg TEXT, stack TEXT, ua TEXT);
+""")
+
+
+def q(sql, *a):
+    return [dict(r) for r in db.execute(sql, a).fetchall()]
+
+
+def q1(sql, *a):
+    r = db.execute(sql, a).fetchone()
+    return dict(r) if r else None
+
+
+HITS = {}
+
+
+def rate_ok(key, per_minute):
+    t = time.time()
+    h = [x for x in HITS.get(key, []) if x > t - 60]
+    if len(h) >= per_minute:
+        HITS[key] = h
+        return False
+    HITS[key] = h + [t]
+    return True
+
+
+def client_ip(request):
+    return request.headers.get("CF-Connecting-IP") or request.remote or "?"
+
+
+def cors(request, resp):
+    origin = request.headers.get("Origin", "")
+    if origin in ALLOWED_ORIGINS:
+        resp.headers["Access-Control-Allow-Origin"] = origin
+        resp.headers["Vary"] = "Origin"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return resp
+
+
+# ------------------------------------------------------------------ rooms
+TEAM_COLORS = ["#2f8fe0", "#e0453a", "#2e9e57", "#efc22e", "#eef1f5"]
+TEAM_NAMES = ["Blue", "Red", "Green", "Yellow", "White"]
+CAR_COLORS = ["#2f8fe0", "#e0453a", "#2e9e57", "#efc22e", "#eef1f5", "#ff8a1f", "#9b5de5", "#ff5fa2", "#22c7c7", "#3a3f4b"]
+NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,16}$")
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+ROOMS = {}
+
+
+def new_code():
+    while True:
+        c = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(4))
+        if c not in ROOMS:
+            return c
+
+
+def clean_settings(s, old=None):
+    o = dict(old or dict(mode="beginner", laps=1, pits=0, timer=30, teams=False, buildCar=False, longRepair=True))
+    s = s if isinstance(s, dict) else {}
+    if s.get("mode") in ("beginner", "advanced"):
+        o["mode"] = s["mode"]
+    if "laps" in s:
+        o["laps"] = max(1, min(10, int(s.get("laps") or 1)))
+        if "pits" not in s:
+            o["pits"] = max(0, o["laps"] - 1)
+    if "pits" in s:
+        o["pits"] = max(0, min(9, int(s.get("pits") or 0)))
+    if "timer" in s:
+        t = int(s.get("timer") or 0)
+        o["timer"] = 0 if t <= 0 else max(10, min(180, t))
+    for k in ("teams", "buildCar", "longRepair"):
+        if k in s:
+            o[k] = bool(s[k])
+    if o["mode"] == "beginner":
+        o["buildCar"] = False
+    return o
+
+
+class Room:
+    def __init__(self, settings):
+        self.code = new_code()
+        self.host_key = secrets.token_urlsafe(16)
+        self.settings = clean_settings(settings)
+        self.players = {}            # pid -> dict
+        self.order = []              # join order
+        self.teams = [dict(name=TEAM_NAMES[i], color=TEAM_COLORS[i]) for i in range(5)]
+        self.socks = {}              # ws -> dict(role, pid)
+        self.race = None
+        self.history = []
+        self.photos = {}
+        self.created = now()
+        self.touched = now()
+        self.deadline = None
+        self.bot_due = None
+        self.state_id = 0
+        self.ended = False
+
+    # ---------------------------------------------------------- lobby
+    def add_player(self, name, number=None, color=None, bot=False):
+        pid = "p" + secrets.token_hex(4)
+        used_n = {p["number"] for p in self.players.values()}
+        n = number if (isinstance(number, int) and 1 <= number <= 99 and number not in used_n) else \
+            next(x for x in range(1, 100) if x not in used_n)
+        used_c = {p["color"] for p in self.players.values()}
+        col = color if (isinstance(color, str) and COLOR_RE.match(color) and color not in used_c) else \
+            next((c for c in CAR_COLORS if c not in used_c), CAR_COLORS[0])
+        p = dict(pid=pid, key=secrets.token_urlsafe(12), name=name, number=n, color=col, team=None,
+                 bot=bot, online=False, photo=0, build=None, joined=now())
+        if self.settings["teams"]:
+            p["team"] = self.free_team()
+        self.players[pid] = p
+        self.order.append(pid)
+        return p
+
+    def free_team(self, skip=None):
+        for i in range(5):
+            if sum(1 for p in self.players.values() if p["team"] == i and p["pid"] != skip) < 2:
+                return i
+        return None
+
+    def public_players(self):
+        out = []
+        for pid in self.order:
+            p = self.players.get(pid)
+            if not p:
+                continue
+            d = {k: p[k] for k in ("pid", "name", "number", "color", "team", "bot", "online", "photo")}
+            d["build"] = p["build"] if self.settings.get("buildCar") else None
+            if self.settings["teams"] and p["team"] is not None:
+                d["color"] = self.teams[p["team"]]["color"]
+            out.append(d)
+        return out
+
+    # ---------------------------------------------------------- race
+    def start_race(self):
+        players = []
+        for i, pid in enumerate(self.order):
+            p = self.players[pid]
+            team = p["team"] if self.settings["teams"] else None
+            box = (team * 2 + sum(1 for q in players if q.get("team") == team)) if team is not None else i
+            players.append(dict(pid=pid, name=p["name"], team=team, box=(9 - box) % 10, bot=p["bot"], build=p["build"]))
+        self.race = engine.Race(TRACK, self.settings, players)
+        self.history = []
+        self.arm_timer()
+
+    def snapshot(self):
+        if self.race:
+            self.history.append(copy.deepcopy(self.race, memo={id(TRACK): TRACK}))
+            self.history = self.history[-40:]
+
+    def arm_timer(self):
+        r = self.race
+        self.deadline = None
+        self.bot_due = None
+        if not r or r.phase == "done":
+            return
+        t = self.settings.get("timer") or 0
+        if r.phase == "grid":
+            humans = [p for p in r.grid_tied if not self.is_bot(p) and r.grid_rolls.get(p) is None]
+            if not humans:
+                self.bot_due = time.time() + (0 if FAST else 0.8)
+            elif t:
+                self.deadline = time.time() + t
+            if any(self.is_bot(p) and r.grid_rolls.get(p) is None for p in r.grid_tied):
+                self.bot_due = time.time() + (0 if FAST else 1.0)
+            return
+        c = r.current()
+        if c and self.is_bot(c.pid):
+            self.bot_due = time.time() + (0 if FAST else (1.6 if r.phase in ("move", "slip") else 1.0))
+        elif t:
+            self.deadline = time.time() + t
+
+    def is_bot(self, pid):
+        p = self.players.get(pid)
+        return (not p) or p["bot"]
+
+    def public_state(self):
+        r = self.race
+        st = dict(code=self.code, version=VERSION, settings=self.settings, players=self.public_players(),
+                  teams=self.teams, deadline=int(self.deadline * 1000) if self.deadline else None, now=now(),
+                  canUndo=bool(self.history))
+        if r:
+            cars = {}
+            for pid, c in r.cars.items():
+                cars[pid] = dict(space=c.space, gear=c.gear, wp=c.wp, wpStart=c.wp_start, status=c.status,
+                                 crossings=c.crossings, rank=c.rank, inBox=c.in_box, box=c.box, stops=c.cstops,
+                                 stopCorner=c.stop_corner, pits=c.pits_used, spun=c.spun, started=c.started,
+                                 lastRoll=getattr(c, "last_roll", None), grid=getattr(c, "grid_pos", None),
+                                 place=getattr(c, "place", None), points=getattr(c, "points", None),
+                                 dist=round(r.dist(c), 5), maxGear=c.max_gear_next, forceFirst=c.force_first,
+                                 repair=c.repair)
+            pend = r.pending
+            if pend and pend.get("options"):
+                pend = dict(pend)
+            st["race"] = dict(phase=r.phase, round=r.round, order=r.order, turn=r.turn_idx,
+                              current=r.current().pid if r.current() else None, pending=pend, cars=cars,
+                              debris=sorted(r.debris), gridRolls=r.grid_rolls, gridTied=sorted(r.grid_tied),
+                              laps=r.laps, maxPits=r.max_pits, teamPool=r.team_pool,
+                              results=getattr(r, "results", None), teamResults=getattr(r, "team_results", None),
+                              events=r.events[-80:])
+        return st
+
+    async def broadcast(self):
+        self.touched = now()
+        self.state_id += 1
+        msg = json.dumps(dict(t="state", s=self.public_state()), separators=(",", ":"))
+        dead = []
+        for ws in list(self.socks):
+            try:
+                await ws.send_str(msg)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.socks.pop(ws, None)
+
+    def record_result(self):
+        r = self.race
+        if not r or getattr(r, "recorded", False) or r.phase != "done":
+            return
+        r.recorded = True
+        res = [dict(name=self.players.get(pid, {}).get("name", "?"), status=r.cars[pid].status) for pid in r.results]
+        db.execute("INSERT INTO races(ts, room, mode, laps, players, winner, results) VALUES(?,?,?,?,?,?,?)",
+                   (now(), self.code, self.settings["mode"], r.laps, len(r.cars), res[0]["name"] if res else "", json.dumps(res)))
+
+
+# ------------------------------------------------------------------ websocket
+async def ws_handler(request):
+    origin = request.headers.get("Origin", "")
+    if origin and origin not in ALLOWED_ORIGINS:
+        return web.Response(status=403, text="Origin not allowed")
+    ip = client_ip(request)
+    if not rate_ok(ip + "|ws", 40):
+        return web.Response(status=429, text="Slow down")
+    ws = web.WebSocketResponse(heartbeat=25, max_msg_size=400 * 1024)
+    await ws.prepare(request)
+    me = dict(room=None, role=None, pid=None, hits=[])
+    try:
+        async for msg in ws:
+            if msg.type != WSMsgType.TEXT:
+                continue
+            t = time.time()
+            me["hits"] = [x for x in me["hits"] if x > t - 5] + [t]
+            if len(me["hits"]) > 60:
+                await ws.send_str(json.dumps(dict(t="error", msg="Too many messages.")))
+                continue
+            try:
+                m = json.loads(msg.data)
+                if not isinstance(m, dict):
+                    continue
+                await handle(ws, me, m, ip)
+            except Exception as e:
+                log(f"!! ws error: {e!r}")
+                try:
+                    await ws.send_str(json.dumps(dict(t="error", msg="Something went wrong with that.")))
+                except Exception:
+                    pass
+    finally:
+        room = ROOMS.get(me["room"])
+        if room:
+            room.socks.pop(ws, None)
+            if me["pid"] and me["pid"] in room.players and not any(v.get("pid") == me["pid"] for v in room.socks.values()):
+                room.players[me["pid"]]["online"] = False
+                await room.broadcast()
+    return ws
+
+
+async def send(ws, **kw):
+    await ws.send_str(json.dumps(kw, separators=(",", ":")))
+
+
+def name_ok(n):
+    return isinstance(n, str) and NAME_RE.match(n.strip() or "x") and n.strip()
+
+
+async def handle(ws, me, m, ip):
+    t = m.get("t")
+    if t == "create":
+        if not rate_ok(ip + "|create", 6):
+            return await send(ws, t="error", msg="Too many rooms made. Try again in a minute.")
+        room = Room(m.get("settings"))
+        ROOMS[room.code] = room
+        me.update(room=room.code, role="host")
+        room.socks[ws] = dict(role="host")
+        log(f"Room {room.code} created")
+        await send(ws, t="hosting", code=room.code, key=room.host_key)
+        return await room.broadcast()
+
+    code = str(m.get("code") or me.get("room") or "").upper()[:6]
+    room = ROOMS.get(code)
+    if not room:
+        return await send(ws, t="error", msg="That room code isn't open. Check the code on the TV.", code="noroom")
+
+    if t == "host":
+        if not secrets.compare_digest(str(m.get("key", "")), room.host_key):
+            return await send(ws, t="error", msg="Host key doesn't match.")
+        me.update(room=code, role="host")
+        room.socks[ws] = dict(role="host")
+        await send(ws, t="hosting", code=code, key=room.host_key)
+        return await send(ws, t="state", s=room.public_state())
+
+    if t == "watch":
+        me.update(room=code, role="tv")
+        room.socks[ws] = dict(role="tv")
+        return await send(ws, t="state", s=room.public_state())
+
+    if t == "join":
+        if not rate_ok(ip + "|join", 12):
+            return await send(ws, t="error", msg="Too many tries. Wait a moment.")
+        nm = name_ok(m.get("name"))
+        if not nm:
+            return await send(ws, t="error", msg="Pick a name up to 16 letters.")
+        if room.race:
+            return await send(ws, t="error", msg="This race has already started. Ask the host to start a new one.")
+        if len(room.players) >= 10:
+            return await send(ws, t="error", msg="This room is full (10 drivers).")
+        p = room.add_player(nm)
+        p["online"] = True
+        me.update(room=code, role="player", pid=p["pid"])
+        room.socks[ws] = dict(role="player", pid=p["pid"])
+        await send(ws, t="joined", code=code, pid=p["pid"], key=p["key"])
+        return await room.broadcast()
+
+    if t == "rejoin":
+        p = room.players.get(str(m.get("pid")))
+        if not p or not secrets.compare_digest(str(m.get("key", "")), p["key"]):
+            return await send(ws, t="error", msg="Couldn't rejoin. Join again with the code.", code="norejoin")
+        p["online"] = True
+        if room.race and p["bot"] and not p.get("kicked"):
+            p["bot"] = False
+            room.arm_timer()
+        me.update(room=code, role="player", pid=p["pid"])
+        room.socks[ws] = dict(role="player", pid=p["pid"])
+        await send(ws, t="joined", code=code, pid=p["pid"], key=p["key"])
+        return await room.broadcast()
+
+    is_host = me.get("role") == "host" and me.get("room") == code
+    pid = me.get("pid") if me.get("room") == code else None
+    p = room.players.get(pid) if pid else None
+    r = room.race
+
+    # ---------------------------------------------------------- lobby: player profile
+    if t == "profile" and p and not r:
+        if "name" in m and name_ok(m["name"]):
+            p["name"] = name_ok(m["name"])
+        if "number" in m:
+            try:
+                n = int(m["number"])
+            except (TypeError, ValueError):
+                n = 0
+            if 1 <= n <= 99:
+                if any(q["number"] == n and q["pid"] != pid for q in room.players.values()):
+                    await send(ws, t="error", msg=f"Number {n} is taken. Pick another.")
+                else:
+                    p["number"] = n
+        if "color" in m and isinstance(m["color"], str) and COLOR_RE.match(m["color"]) and not room.settings["teams"]:
+            if any(q["color"].lower() == m["color"].lower() and q["pid"] != pid for q in room.players.values()):
+                await send(ws, t="error", msg="Someone already has that colour.")
+            else:
+                p["color"] = m["color"]
+        if "team" in m and room.settings["teams"]:
+            tm = m["team"]
+            if isinstance(tm, int) and 0 <= tm < 5 and sum(1 for q in room.players.values() if q["team"] == tm and q["pid"] != pid) < 2:
+                p["team"] = tm
+        if "build" in m:
+            p["build"] = m["build"] if engine.valid_build(m["build"]) else None
+        return await room.broadcast()
+
+    if t == "photo" and p:
+        data = str(m.get("data") or "")
+        if not data.startswith("data:image/jpeg;base64,") or len(data) > 300 * 1024:
+            return await send(ws, t="error", msg="That photo is too big.")
+        try:
+            room.photos[pid] = base64.b64decode(data.split(",", 1)[1])
+        except Exception:
+            return
+        p["photo"] += 1
+        return await room.broadcast()
+
+    # ---------------------------------------------------------- host controls
+    if is_host:
+        if t == "settings" and not r:
+            room.settings = clean_settings(m.get("settings"), room.settings)
+            if room.settings["teams"]:
+                for q in room.players.values():
+                    if q["team"] is None:
+                        q["team"] = room.free_team(q["pid"])
+            return await room.broadcast()
+        if t == "team":
+            i = m.get("index")
+            if isinstance(i, int) and 0 <= i < 5:
+                if name_ok(m.get("name")):
+                    room.teams[i]["name"] = name_ok(m["name"])
+                if isinstance(m.get("color"), str) and COLOR_RE.match(m["color"]):
+                    room.teams[i]["color"] = m["color"]
+            return await room.broadcast()
+        if t == "assign" and not r:
+            q = room.players.get(str(m.get("pid")))
+            tm = m.get("team")
+            if q and (tm is None or (isinstance(tm, int) and 0 <= tm < 5)):
+                q["team"] = tm
+            return await room.broadcast()
+        if t == "addbot" and not r and len(room.players) < 10:
+            n = sum(1 for q in room.players.values() if q["bot"]) + 1
+            room.add_player(f"Bot {n}", bot=True)
+            return await room.broadcast()
+        if t == "kick":
+            q = room.players.get(str(m.get("pid")))
+            if q:
+                if r:
+                    q["bot"], q["kicked"] = True, True
+                    room.arm_timer()
+                else:
+                    room.players.pop(q["pid"], None)
+                    room.order = [x for x in room.order if x != q["pid"]]
+                    room.photos.pop(q["pid"], None)
+                    for w, info in list(room.socks.items()):
+                        if info.get("pid") == q["pid"]:
+                            await send(w, t="kicked")
+            return await room.broadcast()
+        if t == "start" and not r:
+            if len(room.players) < 2:
+                return await send(ws, t="error", msg="You need at least 2 drivers (add a bot to test).")
+            if room.settings["teams"] and any(q["team"] is None for q in room.players.values()):
+                return await send(ws, t="error", msg="Every driver needs a team first.")
+            room.start_race()
+            log(f"Room {code}: race started with {len(room.players)} drivers ({room.settings['mode']}, {room.settings['laps']} laps)")
+            return await room.broadcast()
+        if t == "undo" and room.history:
+            room.race = room.history.pop()
+            room.race.ev("undo")
+            room.arm_timer()
+            return await room.broadcast()
+        if t == "restart" and r:
+            room.race = None
+            room.history = []
+            room.deadline = room.bot_due = None
+            return await room.broadcast()
+        if t == "end":
+            await close_room(room, "The host ended the room.")
+            return
+
+    # ---------------------------------------------------------- race actions (players)
+    if not r or not p:
+        return
+    await race_action(room, pid, m)
+
+
+async def race_action(room, pid, m):
+    r = room.race
+    t = m.get("t")
+    ent = str(m.get("entropy", ""))[:200]
+    before = r.ev_id
+    if r.phase == "grid" and t == "roll":
+        room.snapshot()
+        r.grid_roll(pid, ent)
+    elif r.current() and r.current().pid == pid:
+        if t == "gear":
+            try:
+                r.select_gear(pid, int(m.get("g")))
+            except (TypeError, ValueError):
+                return
+            return await room.broadcast()
+        if t == "roll":
+            room.snapshot()
+            if r.phase == "start":
+                r.start_roll(pid, ent)
+            else:
+                g = m.get("g")
+                r.roll(pid, ent, int(g) if isinstance(g, int) else None)
+        elif t == "move":
+            room.snapshot()
+            if not r.choose(pid, str(m.get("to"))):
+                room.history.pop()
+                return
+    if r.ev_id != before:
+        after_change(room)
+        await room.broadcast()
+
+
+def after_change(room):
+    room.arm_timer()
+    if room.race and room.race.phase == "done":
+        room.record_result()
+
+
+async def close_room(room, why):
+    room.ended = True
+    for ws in list(room.socks):
+        try:
+            await send(ws, t="closed", msg=why)
+            await ws.close()
+        except Exception:
+            pass
+    room.photos.clear()
+    ROOMS.pop(room.code, None)
+    log(f"Room {room.code} closed: {why}")
+
+
+async def ticker():
+    """turn timer, bots, and cleaning up old rooms"""
+    while True:
+        await asyncio.sleep(0.02 if FAST else 0.25)
+        t = time.time()
+        for room in list(ROOMS.values()):
+            try:
+                r = room.race
+                if now() - room.touched > 4 * 3600 * 1000:
+                    await close_room(room, "Closed after 4 hours without play.")
+                    continue
+                if not r or r.phase == "done":
+                    continue
+                acted = False
+                if room.bot_due and t >= room.bot_due:
+                    room.bot_due = None
+                    if r.phase == "grid":
+                        for pid in sorted(r.grid_tied):
+                            if room.is_bot(pid) and r.grid_rolls.get(pid) is None:
+                                r.grid_roll(pid)
+                    else:
+                        room.snapshot()
+                        engine.autoplay_step(r)
+                    acted = True
+                elif room.deadline and t >= room.deadline:
+                    room.deadline = None
+                    room.snapshot()
+                    if r.phase == "grid":
+                        for pid in sorted(r.grid_tied):
+                            if r.grid_rolls.get(pid) is None:
+                                r.grid_roll(pid)
+                    else:
+                        r.ev("timeout", pid=r.current().pid if r.current() else None)
+                        if r.phase == "gear":      # out of time: roll the gear that's selected
+                            r.roll(r.current().pid)
+                        else:
+                            engine.autoplay_step(r)
+                    acted = True
+                if acted:
+                    after_change(room)
+                    await room.broadcast()
+            except Exception as e:
+                log(f"!! ticker error in room {room.code}: {e!r}")
+                room.bot_due = None
+                room.deadline = time.time() + 30
+
+
+# ------------------------------------------------------------------ plain HTTP endpoints
+async def game_handler(request):
+    if request.method == "OPTIONS":
+        return cors(request, web.Response(status=204))
+    path = request.path
+    try:
+        if path == "/api/health":
+            return cors(request, web.json_response({"ok": True, "game": GAME_NAME, "version": VERSION}))
+        if path == "/api/photo":
+            room = ROOMS.get(request.query.get("room", "").upper())
+            img = room.photos.get(request.query.get("pid", "")) if room else None
+            if not img:
+                return cors(request, web.Response(status=404))
+            return cors(request, web.Response(body=img, content_type="image/jpeg", headers={"Cache-Control": "max-age=3600"}))
+        if path == "/api/client-error" and request.method == "POST":
+            ip = client_ip(request)
+            if not rate_ok(ip + "|err", 10):
+                return cors(request, web.json_response({"ok": False}, status=429))
+            raw = await request.content.read(8 * 1024)
+            b = json.loads(raw or b"{}")
+            clip = lambda k, n: str(b.get(k) or "")[:n]
+            db.execute("INSERT INTO client_errors(ts, ip, ver, place, msg, stack, ua) VALUES(?,?,?,?,?,?,?)",
+                       (now(), ip, clip("ver", 12), clip("where", 60), clip("msg", 300), clip("stack", 1500), clip("ua", 200)))
+            db.execute("DELETE FROM client_errors WHERE id <= (SELECT MAX(id) FROM client_errors) - 300")
+            log(f"!! Error on a player's device ({clip('where', 60)}): {clip('msg', 300)}")
+            return cors(request, web.json_response({"ok": True}))
+        return cors(request, web.json_response({"ok": False, "error": "Unknown endpoint"}, status=404))
+    except Exception as e:
+        log(f"!! Error in {path}: {e!r}")
+        return cors(request, web.json_response({"ok": False, "error": "Server error"}, status=500))
+
+
+# ------------------------------------------------------------------ ADMIN server (127.0.0.1 only; the SCODE Hub uses this)
+def admin_password():
+    p = os.path.join(HERE, "admin-password.txt")
+    if not os.path.exists(p):
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(secrets.token_urlsafe(18))
+        log("Created admin-password.txt (the SCODE Hub reads it to log in).")
+    return open(p, encoding="utf-8").read().strip()
+
+
+ADMIN_PW = admin_password()
+ADMIN_SESSIONS = {}
+
+
+def admin_ok(request):
+    t = request.cookies.get("adm", "")
+    return t in ADMIN_SESSIONS and ADMIN_SESSIONS[t] > time.time()
+
+
+def admin_routes():
+    r = web.RouteTableDef()
+
+    @r.post("/login")
+    async def login(request):
+        try:
+            pw = str((await request.json()).get("password") or "")
+        except Exception:
+            pw = ""
+        if not secrets.compare_digest(hashlib.sha256(pw.encode()).digest(), hashlib.sha256(ADMIN_PW.encode()).digest()):
+            await asyncio.sleep(1)
+            return web.json_response({"ok": False, "error": "Wrong password"}, status=401)
+        t = secrets.token_urlsafe(24)
+        ADMIN_SESSIONS[t] = time.time() + 12 * 3600
+        resp = web.json_response({"ok": True})
+        resp.set_cookie("adm", t, httponly=True, samesite="Strict", max_age=12 * 3600)
+        return resp
+
+    @r.get("/api/overview")
+    async def overview(request):
+        racing = sum(1 for rm in ROOMS.values() if rm.race and rm.race.phase != "done")
+        online = sum(1 for rm in ROOMS.values() for p in rm.players.values() if p["online"])
+        return web.json_response({
+            "ok": True, "version": VERSION, "uptime": int(time.time() - STARTED),
+            "rooms": len(ROOMS), "racing": racing, "drivers_online": online,
+            "races_today": q1("SELECT COUNT(*) AS n FROM races WHERE ts > ?", now() - 86400000)["n"],
+            "races_total": q1("SELECT COUNT(*) AS n FROM races")["n"],
+            "client_errors": q("SELECT ts, ver, place, msg, ua, substr(stack, 1, 700) AS stack FROM client_errors ORDER BY id DESC LIMIT 15"),
+        })
+
+    @r.get("/api/rooms")
+    async def rooms(request):
+        out = []
+        for rm in ROOMS.values():
+            rc = rm.race
+            out.append(dict(code=rm.code, created=rm.created, touched=rm.touched, settings=rm.settings,
+                            phase=rc.phase if rc else "lobby", round=rc.round if rc else 0,
+                            players=[dict(name=p["name"], number=p["number"], online=p["online"], bot=p["bot"]) for p in rm.players.values()]))
+        return web.json_response({"ok": True, "rooms": out})
+
+    @r.get("/api/races")
+    async def races(request):
+        return web.json_response({"ok": True, "races": q("SELECT * FROM races ORDER BY id DESC LIMIT 50")})
+
+    @r.post("/api/room/end")
+    async def end_room(request):
+        try:
+            code = str((await request.json()).get("code") or "").upper()
+        except Exception:
+            code = ""
+        rm = ROOMS.get(code)
+        if not rm:
+            return web.json_response({"ok": False, "error": "No such room"}, status=404)
+        await close_room(rm, "Closed from the SCODE Hub.")
+        return web.json_response({"ok": True})
+
+    @r.post("/api/restart")
+    async def restart(request):
+        log("Restart requested from the admin hub.")
+        asyncio.get_running_loop().call_later(0.6, os._exit, 0)
+        return web.json_response({"ok": True})
+
+    return r
+
+
+@web.middleware
+async def admin_guard(request, handler):
+    if request.host.split(":")[0] not in ("127.0.0.1", "localhost"):
+        return web.json_response({"ok": False, "error": "Local only"}, status=403)
+    if request.path != "/login" and not admin_ok(request):
+        return web.json_response({"ok": False, "error": "Log in first"}, status=401)
+    return await handler(request)
+
+
+# ------------------------------------------------------------------ start
+async def main():
+    game = web.Application(client_max_size=512 * 1024)
+    game.router.add_get("/ws", ws_handler)
+    game.router.add_route("*", "/{tail:.*}", game_handler)
+    admin = web.Application(middlewares=[admin_guard])
+    admin.add_routes(admin_routes())
+    for app, port in ((game, GAME_PORT), (admin, ADMIN_PORT)):
+        runner = web.AppRunner(app, access_log=None)
+        await runner.setup()
+        await web.TCPSite(runner, "127.0.0.1", port).start()
+    log(f"{GAME_NAME} server {VERSION} running on port {GAME_PORT} · admin on http://127.0.0.1:{ADMIN_PORT}")
+    asyncio.create_task(ticker())
+    while True:
+        await asyncio.sleep(3600)
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass

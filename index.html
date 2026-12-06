@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f1115">
+<title>Formula D · SCODE</title>
+<link rel="icon" href="assets/sc-logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=b1.0">
+</head>
+<body>
+<div id="scode-splash"><img src="assets/sc-logo.webp" alt="SCODE"><span>SCODE</span></div>
+
+<!-- HOME -->
+<section id="home" class="screen scroll" hidden>
+  <div class="wrap stack">
+    <div class="hero"><span class="tag pill yel" id="verPill">Beta 1.0</span></div>
+    <div>
+      <h1>Formula D</h1>
+      <p class="muted">The racing board game, on your TV. Everyone drives from their own phone.</p>
+    </div>
+    <div class="card stack">
+      <label class="label" for="joinCode">Join a race</label>
+      <input id="joinCode" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="Room code (4 letters)">
+      <input id="joinName" maxlength="16" autocomplete="nickname" placeholder="Your driver name">
+      <button class="btn go" id="joinBtn">Join race</button>
+    </div>
+    <div class="card stack">
+      <h3>Hosting on this computer?</h3>
+      <p class="muted small">Set up the race here, then open the TV window and plug the laptop into the TV.</p>
+      <button class="btn" id="hostBtn">Host a race</button>
+    </div>
+    <div class="row small"><span class="pill" id="serverPill">Connecting…</span><button class="btn ghost sm" id="homeRules">Learn the rules</button></div>
+    <details class="card small"><summary><b>What's new in Beta 1.0</b></summary><ul style="padding-left:18px;margin-top:8px;display:grid;gap:4px;color:#d7dbe2">
+      <li>First family beta: the Monaco circuit with beginner and advanced rules.</li>
+      <li>Host on a laptop, race on the TV, drive from your phone.</li>
+      <li>Shake-to-roll dice, tap-to-preview moves, turn timer and bots.</li>
+      <li>Optional rules: team race, build your own car, longer races with pit stops.</li></ul></details>
+    <div class="credits"><img src="assets/sdg-logo.png" alt="Schulz Design Group"><div>Formula D © Éric Randall &amp; Laurent Lavaur · Asmodee · Schulz Design Group<br><b>Made and powered by SCODE</b> · <span id="verText"></span></div></div>
+  </div>
+</section>
+
+<!-- PHONE -->
+<section id="phone" class="screen" hidden></section>
+<!-- HOST -->
+<section id="host" class="screen" hidden></section>
+<!-- TV -->
+<section id="tv" class="screen" hidden></section>
+
+<div id="sheetRoot"></div>
+
+<script>
+/* ============================== SCODE PLUMBING ============================== */
+const GAME_NAME = 'Formula D';
+const GAME_VERSION = 'Beta 1.0';
+const GITHUB_REPO = 'DriftLineGame/FormulaD';
+const STORAGE_PREFIX = 'formulad_';
+
+const store = {
+  get(key, fallback){ try{ const v = localStorage.getItem(STORAGE_PREFIX + key); return v === null ? fallback : JSON.parse(v); }catch(e){ return fallback; } },
+  set(key, value){ try{ localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value)); return true; }catch(e){ return false; } },
+  remove(key){ try{ localStorage.removeItem(STORAGE_PREFIX + key); }catch(e){} }
+};
+
+const Server = (() => {
+  let base = null, online = false, timer = null;
+  const listeners = [];
+  function setStatus(on){
+    online = on;
+    document.querySelectorAll('#serverPill').forEach(p => { p.textContent = on ? 'Servers online' : 'Servers offline'; p.classList.toggle('on', on); });
+    listeners.forEach(fn => { try{ fn(on); }catch(e){} });
+  }
+  async function readLink(){
+    try{ const r = await fetch('server.json?t=' + Date.now(), { cache:'no-store' }); const j = await r.json(); if(j.server) return j.server; }catch(e){}
+    try{
+      const r = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/server.json?t=${Date.now()}`, { cache:'no-store' });
+      const j = JSON.parse(atob((await r.json()).content.replace(/\s/g, ''))); if(j.server) return j.server;
+    }catch(e){}
+    return null;
+  }
+  async function healthy(url){
+    try{ const c = new AbortController(); setTimeout(() => c.abort(), 6000);
+      const r = await fetch(url + '/api/health', { cache:'no-store', signal:c.signal }); return r.ok; }catch(e){ return false; }
+  }
+  async function connect(){
+    clearTimeout(timer);
+    const fresh = await readLink(), saved = store.get('server', null);
+    for(const url of [fresh, saved].filter(Boolean)){
+      if(await healthy(url)){ base = url.replace(/\/+$/, ''); store.set('server', base); setStatus(true); timer = setTimeout(connect, 120000); return true; }
+    }
+    base = null; setStatus(false); timer = setTimeout(connect, 20000);
+    return false;
+  }
+  return { connect, onStatus(fn){ listeners.push(fn); }, get online(){ return online; }, get base(){ return base; } };
+})();
+
+const ErrorReport = (() => {
+  let sent = 0; const seen = new Set();
+  function report(err, where){
+    try{
+      const msg = String((err && err.message) || err || 'Unknown error').slice(0, 300), key = where + msg;
+      if(seen.has(key) || sent >= 8) return; seen.add(key); sent++;
+      console.error('[' + GAME_NAME + ']', where, err);
+      if(!Server.base) return;
+      fetch(Server.base + '/api/client-error', { method:'POST', keepalive:true, headers:{ 'Content-Type':'application/json' },
+        body:JSON.stringify({ msg, where, stack:String((err && err.stack) || '').slice(0, 1500), ver:GAME_VERSION, ua:navigator.userAgent }) }).catch(() => {});
+    }catch(e){}
+  }
+  addEventListener('error', e => { if(e.error || e.message) report(e.error || { message:e.message }, 'page'); });
+  addEventListener('unhandledrejection', e => report(e.reason, 'promise'));
+  return { report };
+})();
+setTimeout(() => document.getElementById('scode-splash').classList.add('gone'), 1400);
+/* =========================== end SCODE PLUMBING =========================== */
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+<script src="js/board.js?v=b1.0"></script>
+<script src="js/rules.js?v=b1.0"></script>
+<script src="js/app.js?v=b1.0"></script>
+</body>
+</html>
