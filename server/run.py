@@ -44,6 +44,18 @@ def find_cloudflared():
     for c in cands:
         if c and os.path.exists(c):
             return c
+    # not on this computer yet (e.g. a laptop): download Cloudflare's tunnel program once, next to this file
+    if os.name == "nt":
+        dest = os.path.join(HERE, "cloudflared.exe")
+        url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
+        try:
+            say("Downloading cloudflared (one time only, about 60 MB)...")
+            urllib.request.urlretrieve(url, dest + ".part")
+            os.replace(dest + ".part", dest)
+            say("cloudflared downloaded.")
+            return dest
+        except Exception as e:
+            say(f"Couldn't download cloudflared: {e}")
     return None
 
 
