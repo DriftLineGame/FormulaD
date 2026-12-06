@@ -85,6 +85,17 @@ class Track:
             best = min(pits, key=lambda s: math.hypot(s["c"][0] - b["center"][0], s["c"][1] - b["center"][1]))
             self.boxes.append(dict(team=b["team"], center=b["center"], space=best["id"]))
 
+        self.drs = [dict(z, ids=set(z["ids"])) for z in d.get("drs", [])]
+        mids = [s for s in d["spaces"] if s["lane"] == 0]
+        self.lap_spaces = len(mids) or 168
+
+    def drs_zone(self, space):
+        """index of the DRS zone this space is in, or None"""
+        for i, z in enumerate(self.drs):
+            if space in z["ids"]:
+                return i
+        return None
+
     def corner_req(self, k):
         return self.corners[k]["stops"]
 
@@ -106,6 +117,8 @@ class Car:
         self.spun = False
         self.rank = None
         self.repair = 0
+        self.drs_ok = False             # passed DRS detection (tunnel zone) with a car ahead in it
+        self.radio_used = {}            # lap -> radio calls used
         if adv:
             self.wp = dict(build or ADV_WP)
             self.wp_start = dict(self.wp)
@@ -137,6 +150,7 @@ class Race:
             if self.adv:
                 c.repair = max(0, self.laps - 3) if settings.get("longRepair", True) else 0
             self.cars[c.pid] = c
+        self.drs_on = self.adv and bool(settings.get("drs"))
         self.team_pool = {}
         if settings.get("teams"):
             for c in self.cars.values():
@@ -176,6 +190,45 @@ class Race:
         if not c.space:
             return -1
         return c.crossings + self.t.sp[c.space]["prog"]
+
+    def running(self):
+        """cars in race order (finished first, then by distance)"""
+        cars = [c for c in self.cars.values() if c.status in ("racing", "finished")]
+        return sorted(cars, key=lambda c: -self.dist(c))
+
+    def car_ahead(self, c):
+        order = self.running()
+        i = order.index(c) if c in order else -1
+        return order[i - 1] if i > 0 else None
+
+    # ------------------------------------------------------------------ DRS (optional rule, advanced only)
+    def drs_bonus(self, c):
+        return max(0, 3 - max(0, c.wp_start.get("body", 3) - c.wp.get("body", 3)))
+
+    def drs_check(self, c):
+        """at the start of a turn: detection in the tunnel zone, and whether DRS can be used this move"""
+        if not self.drs_on or c.in_box or not c.space:
+            return False
+        z = self.t.drs_zone(c.space)
+        ahead = self.car_ahead(c)
+        if z is not None and self.t.drs[z].get("detection") and ahead and ahead.status == "racing" \
+                and ahead.space and self.t.drs_zone(ahead.space) == z and not c.drs_ok:
+            c.drs_ok = True
+            self.ev("drs_detect", pid=c.pid, ahead=ahead.pid)
+        if z is None or not c.drs_ok or ahead is None:      # the race leader never gets DRS
+            return False
+        if c.crossings < self.t.drs[z].get("fromLap", 1):
+            return False
+        return self.drs_bonus(c) > 0
+
+    def set_drs(self, pid, on):
+        c = self.current()
+        if not c or c.pid != pid or self.phase != "gear" or not self.pending.get("drs"):
+            return
+        on = bool(on)
+        if self.pending["drs"]["on"] != on:
+            self.pending["drs"]["on"] = on
+            self.ev("drs_open" if on else "drs_close", pid=pid, bonus=self.pending["drs"]["bonus"])
 
     def total_wp(self, c):
         return sum(c.wp.values())
@@ -330,6 +383,10 @@ class Race:
         ch = self.gear_choices(c)
         pick = c.gear if any(x["g"] == c.gear for x in ch) else ch[-1]["g"]
         self.pending = dict(pid=c.pid, phase="gear", choices=ch, selected=pick)
+        if self.drs_on:
+            ok = self.drs_check(c)
+            self.pending["drs"] = dict(available=ok, on=False, bonus=self.drs_bonus(c) if ok else 0,
+                                       armed=c.drs_ok, zone=self.t.drs_zone(c.space) if c.space else None)
 
     def select_gear(self, pid, g):
         c = self.current()
@@ -378,14 +435,16 @@ class Race:
             for part, n in ch[g]["cost"].items():
                 if self.lose(c, part, n, "downshift"):
                     return self._next_turn()
+        drs = self.pending.get("drs") if self.pending else None
+        bonus = drs["bonus"] if drs and drs.get("available") and drs.get("on") else 0
         g = c.gear
         n = roll_gear(g, entropy)
-        self.ev("roll", pid=pid, gear=g, roll=n)
+        self.ev("roll", pid=pid, gear=g, roll=n, drs=bonus)
         c.last_roll = n
         c.engine_strain = (g == 5 and n == 20) or (g == 6 and n == 30)
         if c.in_box:
             c.in_box_leaving = True
-        self._present_moves(c, n)
+        self._present_moves(c, n + bonus)
 
     # ------------------------------------------------------------------ movement
     def pit_ok(self, c):
@@ -617,6 +676,8 @@ class Race:
                     return self._next_turn()
         # laps
         c.crossings += ev["crossings"]
+        if c.drs_ok and any(self.t.sp[s]["corner"] == 0 for s in path[1:]):
+            c.drs_ok = False            # DRS lasts for the tunnel zone and the start straight that follows
         # slipstream into a corner costs a brake WP
         if slip and self._enters_corner(path) and self.adv:
             if self.lose(c, "brakes", 1, "slip into corner"):
@@ -898,7 +959,13 @@ def autoplay_step(race):
     if race.phase == "start":
         race.start_roll(c.pid)
     elif race.phase == "gear":
-        race.select_gear(c.pid, race.bot_gear(c))
+        g = race.bot_gear(c)
+        race.select_gear(c.pid, g)
+        d = race.pending.get("drs")
+        if d and d.get("available"):
+            space = race.t.boxes[c.box]["space"] if c.in_box else c.space
+            if GEAR_RANGE[g][1] + d["bonus"] <= race._room_after(space):
+                race.set_drs(c.pid, True)
         race.roll(c.pid)
     elif race.phase == "roll":
         race.roll(c.pid)

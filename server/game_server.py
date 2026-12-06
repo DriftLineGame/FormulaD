@@ -13,10 +13,10 @@ import asyncio, base64, copy, hashlib, json, os, re, secrets, sqlite3, string, s
 from aiohttp import web, WSMsgType
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import engine
+import engine, radio
 
 GAME_NAME = "Formula D"
-VERSION = "Beta 1.1"
+VERSION = "Beta 2.0"
 GAME_PORT = 8767
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 
@@ -100,7 +100,7 @@ def new_code():
 
 
 def clean_settings(s, old=None):
-    o = dict(old or dict(mode="beginner", laps=1, pits=0, timer=30, teams=False, buildCar=False, longRepair=True))
+    o = dict(old or dict(mode="beginner", laps=1, pits=0, timer=30, teams=False, buildCar=False, longRepair=True, drs=False, radio=True, radioPerLap=3))
     s = s if isinstance(s, dict) else {}
     if s.get("mode") in ("beginner", "advanced"):
         o["mode"] = s["mode"]
@@ -113,11 +113,14 @@ def clean_settings(s, old=None):
     if "timer" in s:
         t = int(s.get("timer") or 0)
         o["timer"] = 0 if t <= 0 else max(10, min(180, t))
-    for k in ("teams", "buildCar", "longRepair"):
+    if "radioPerLap" in s:
+        o["radioPerLap"] = max(0, min(10, int(s.get("radioPerLap") or 0)))
+    for k in ("teams", "buildCar", "longRepair", "drs", "radio"):
         if k in s:
             o[k] = bool(s[k])
     if o["mode"] == "beginner":
         o["buildCar"] = False
+        o["drs"] = False
     return o
 
 
@@ -138,6 +141,8 @@ class Room:
         self.deadline = None
         self.bot_due = None
         self.state_id = 0
+        self.tv_seen = 0            # last race event the TV finished showing
+        self.wait_timer = None      # turn timer that starts once the TV has caught up
         self.ended = False
 
     # ---------------------------------------------------------- lobby
@@ -216,11 +221,18 @@ class Room:
                 self.intro_until = time.time() + INTRO_SECONDS
             return
         c = r.current()
+        self.wait_timer = None
         if c and self.is_bot(c.pid):
-            # bots wait long enough for the TV to show each roll and move
-            self.bot_due = time.time() + (0 if FAST else (4.5 if r.phase in ("move", "slip") else 3.0))
+            self.bot_due = time.time() + (0 if FAST else 1.2)     # and the TV must have caught up (see ticker)
         elif t:
-            self.deadline = time.time() + t
+            self.wait_timer = t
+
+    def tv_watching(self):
+        return any(v.get("role") == "tv" for v in self.socks.values())
+
+    def tv_caught_up(self):
+        r = self.race
+        return FAST or not r or not self.tv_watching() or self.tv_seen >= r.ev_id
 
     def is_bot(self, pid):
         p = self.players.get(pid)
@@ -251,7 +263,9 @@ class Room:
                               debris=sorted(r.debris), gridRolls=r.grid_rolls, gridTied=sorted(r.grid_tied),
                               laps=r.laps, maxPits=r.max_pits, teamPool=r.team_pool,
                               results=getattr(r, "results", None), teamResults=getattr(r, "team_results", None),
-                              events=r.events[-80:])
+                              events=r.events[-80:], radioQ=radio.QUESTIONS,
+                              radioUsed={pid: c.radio_used.get(max(1, min(r.laps, c.crossings)), 0) for pid, c in r.cars.items()},
+                              drsArmed={pid: c.drs_ok for pid, c in r.cars.items()})
         return st
 
     async def broadcast(self):
@@ -351,6 +365,14 @@ async def handle(ws, me, m, ip):
         room.socks[ws] = dict(role="host")
         await send(ws, t="hosting", code=code, key=room.host_key)
         return await send(ws, t="state", s=room.public_state())
+
+    if t == "tvdone":
+        if me.get("role") == "tv" and me.get("room") == code:
+            try:
+                room.tv_seen = max(room.tv_seen, int(m.get("ev") or 0))
+            except (TypeError, ValueError):
+                pass
+        return
 
     if t == "watch":
         me.update(room=code, role="tv")
@@ -485,7 +507,9 @@ async def handle(ws, me, m, ip):
             after_change(room)
             return await room.broadcast()
         if t == "undo" and room.history:
+            last_id = room.race.ev_id
             room.race = room.history.pop()
+            room.race.ev_id = max(room.race.ev_id, last_id)     # event ids only go up, so screens see what follows
             room.race.ev("undo")
             room.arm_timer()
             return await room.broadcast()
@@ -501,12 +525,37 @@ async def handle(ws, me, m, ip):
     # ---------------------------------------------------------- race actions (players)
     if not r or not p:
         return
-    await race_action(room, pid, m)
+    await race_action(room, pid, m, ws)
 
 
-async def race_action(room, pid, m):
+async def radio_call(room, pid, m, ws):
+    r = room.race
+    q = str(m.get("q") or "")
+    if not room.settings.get("radio") or q not in radio.QIDS or not r or r.phase in ("grid", "intro", "done"):
+        return
+    c = r.cars.get(pid)
+    if not c:
+        return
+    lap = max(1, min(r.laps, c.crossings))
+    per = room.settings.get("radioPerLap", 3)
+    used = c.radio_used.get(lap, 0)
+    if per and used >= per:
+        return await send(ws, t="radio", q=q, lines=[f"No radio calls left this lap ({per} per lap). They reset next lap."], left=0)
+    c.radio_used[lap] = used + 1
+    try:
+        lines = radio.answer(r, pid, q)
+    except Exception as e:
+        log(f"!! radio error: {e!r}")
+        lines = ["Radio's breaking up. Try again."]
+    left = (per - used - 1) if per else None
+    await send(ws, t="radio", q=q, lines=lines, left=left)
+
+
+async def race_action(room, pid, m, ws=None):
     r = room.race
     t = m.get("t")
+    if t == "radio":
+        return await radio_call(room, pid, m, ws)
     ent = str(m.get("entropy", ""))[:200]
     before = r.ev_id
     if r.phase == "grid" and t == "roll":
@@ -518,6 +567,9 @@ async def race_action(room, pid, m):
                 r.select_gear(pid, int(m.get("g")))
             except (TypeError, ValueError):
                 return
+            return await room.broadcast()
+        if t == "drs":
+            r.set_drs(pid, m.get("on"))
             return await room.broadcast()
         if t == "roll":
             room.snapshot()
@@ -574,7 +626,11 @@ async def ticker():
                         r.begin()
                         room.intro_until = None
                         acted = True
-                elif room.bot_due and t >= room.bot_due:
+                elif room.wait_timer and (room.tv_caught_up() or t - room.touched / 1000 > 60):
+                    room.deadline = t + room.wait_timer
+                    room.wait_timer = None
+                    await room.broadcast()
+                elif room.bot_due and t >= room.bot_due and (room.tv_caught_up() or t - room.bot_due > 40):
                     room.bot_due = None
                     if r.phase == "grid":
                         for pid in sorted(r.grid_tied):

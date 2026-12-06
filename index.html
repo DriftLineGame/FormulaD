@@ -8,7 +8,7 @@
 <link rel="icon" href="assets/sc-logo.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=b1.1">
+<link rel="stylesheet" href="css/app.css?v=b2.0">
 </head>
 <body>
 <div id="scode-splash"><img src="assets/sc-logo.webp" alt="SCODE"><span>SCODE</span></div>
@@ -16,7 +16,7 @@
 <!-- HOME -->
 <section id="home" class="screen scroll" hidden>
   <div class="wrap stack">
-    <div class="hero"><span class="tag pill yel" id="verPill">Beta 1.1</span></div>
+    <div class="hero"><span class="tag pill yel" id="verPill">Beta 2.0</span></div>
     <div>
       <h1>Formula D</h1>
       <p class="muted">The racing board game, on your TV. Everyone drives from their own phone.</p>
@@ -33,7 +33,13 @@
       <button class="btn" id="hostBtn">Host a race</button>
     </div>
     <div class="row small"><span class="pill" id="serverPill">Connecting…</span><button class="btn ghost sm" id="homeRules">Learn the rules</button></div>
-    <details class="card small"><summary><b>What's new in Beta 1.1</b></summary><ul style="padding-left:18px;margin-top:8px;display:grid;gap:4px;color:#d7dbe2">
+    <details class="card small"><summary><b>What's new in Beta 2.0</b></summary><ul style="padding-left:18px;margin-top:8px;display:grid;gap:4px;color:#d7dbe2">
+      <li><b>2.0:</b> The TV camera follows every move; big 3D dice rolls; lights-out start; big moments for overtakes, crashes and wins.</li>
+      <li><b>2.0:</b> New timing tower on the TV.</li>
+      <li><b>2.0:</b> Tap to roll; plan your next gear while you wait; Engineer tab with gaps, health and the next corner.</li>
+      <li><b>2.0:</b> Team radio (optional): ask your engineer for facts and odds.</li>
+      <li><b>2.0:</b> DRS (optional, advanced rules) with a 3D rear wing on the TV.</li>
+      <li><b>2.0:</b> Track fixes: 3-lane start straight, separate pit lane, corner arrows and the staggered grid now match the board.</li>
       <li><b>1.1:</b> Qualifying results for 30 seconds, then a fly-over of the track before lights out.</li>
       <li><b>1.1:</b> Cars drive space by space and no longer jump or disappear; bigger, easier-to-see cars.</li>
       <li><b>1.1:</b> Slower, easier-to-follow pace; dice sounds removed; quieter sound.</li>
@@ -58,7 +64,7 @@
 <script>
 /* ============================== SCODE PLUMBING ============================== */
 const GAME_NAME = 'Formula D';
-const GAME_VERSION = 'Beta 1.1';
+const GAME_VERSION = 'Beta 2.0';
 const GITHUB_REPO = 'DriftLineGame/FormulaD';
 const STORAGE_PREFIX = 'formulad_';
 
@@ -121,8 +127,9 @@ setTimeout(() => document.getElementById('scode-splash').classList.add('gone'), 
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
-<script src="js/board.js?v=b1.1"></script>
-<script src="js/rules.js?v=b1.1"></script>
-<script src="js/app.js?v=b1.1"></script>
+<script src="js/board.js?v=b2.0"></script>
+<script src="js/rules.js?v=b2.0"></script>
+<script src="js/fx.js?v=b2.0"></script>
+<script src="js/app.js?v=b2.0"></script>
 </body>
 </html>

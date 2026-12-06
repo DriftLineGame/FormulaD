@@ -20,7 +20,9 @@ const Rules = (() => {
     else out.push('<li>No turn timer.</li>');
     if(s.teams) out.push('<li>Team race: points for every finishing place; the team with the most points wins.</li>');
     if(s.buildCar) out.push('<li>Build your own car: spread 20 WP over the six parts before the race.</li>');
-    out.push('<li>Dice are shaken on your phone. The black die for collisions, engine damage and debris rolls by itself on the TV.</li>');
+    if(s.mode === 'advanced' && s.drs) out.push('<li>DRS on: start a turn in the tunnel DRS zone with the car ahead in the zone too, and DRS is armed. Flip the DRS switch for +3 spaces (−1 per body damage) on a move that starts inside a DRS zone. The leader never gets DRS. The start straight zone works from lap 2.</li>');
+    if(s.radio) out.push(`<li>Team radio on: ask your engineer up to ${s.radioPerLap ? s.radioPerLap + ' question' + (s.radioPerLap === 1 ? '' : 's') : 'unlimited questions'} per lap. Answers give facts and odds, not orders.</li>`);
+    out.push('<li>Tap the die on your phone to roll; watch the TV for the result. The black die for collisions, engine damage and debris rolls by itself on the TV.</li>');
     return out.join('');
   }
 
@@ -59,6 +61,13 @@ ${GEARS.map(x => `<tr><td><b style="color:${x.color}">${x.g}</b></td><td>${x.die
 <li>If you overshoot a corner and your move ends in the next corner, that stop doesn't count for the new corner.</li>
 ${adv ? '<li>If overshooting takes your last tire WP, you spin: you face backwards and must drive off in 1st gear. Overshoot with no tire WP left by more than one space and you are out.</li>' : ''}
 </ul>
+${adv && settings.drs ? `<h3>DRS <span class="opt-tag">Optional rule</span></h3>
+<ul>
+<li>The tunnel straight is the <b>detection zone</b> (marked "DRS DETECTION"). Start your turn with your car fully in it, with the car directly ahead of you also in it, and DRS is armed for this lap.</li>
+<li>Once armed, you can open DRS on a move that <b>starts</b> inside a DRS zone: the tunnel straight, and the start straight from lap 2. Ending in a zone doesn't count.</li>
+<li>DRS adds <b>+3 spaces</b> to your roll, minus 1 for each body WP you've lost. It stacks with slipstream.</li>
+<li>The race leader never gets DRS.</li>
+<li>Flip the DRS switch on your phone before you roll. Green light: you can use it. Red light: you can't.</li></ul>` : ''}
 
 <h3>Braking</h3>
 <p>You may stop short of your roll (to avoid overshooting, or because cars block the way). ${adv
