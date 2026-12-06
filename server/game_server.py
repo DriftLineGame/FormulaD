@@ -3,7 +3,6 @@ Formula D (SCODE digital edition) - game server.
 
   * GAME server  on 127.0.0.1:8767 - the pages talk to it over a WebSocket (/ws). The Cloudflare
                                      tunnel started by run.py makes it reachable from the internet.
-  * ADMIN server on 127.0.0.1:5052 - only reachable from this PC. The SCODE Hub logs in here.
 
 Rooms live in memory. A room ends when the host ends it or after 4 hours without activity;
 profile photos are deleted with the room.
@@ -19,7 +18,6 @@ import engine
 GAME_NAME = "Formula D"
 VERSION = "Beta 1.0"
 GAME_PORT = 8767
-ADMIN_PORT = 5052
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -621,111 +619,15 @@ async def game_handler(request):
         return cors(request, web.json_response({"ok": False, "error": "Server error"}, status=500))
 
 
-# ------------------------------------------------------------------ ADMIN server (127.0.0.1 only; the SCODE Hub uses this)
-def admin_password():
-    p = os.path.join(HERE, "admin-password.txt")
-    if not os.path.exists(p):
-        with open(p, "w", encoding="utf-8") as f:
-            f.write(secrets.token_urlsafe(18))
-        log("Created admin-password.txt (the SCODE Hub reads it to log in).")
-    return open(p, encoding="utf-8").read().strip()
-
-
-ADMIN_PW = admin_password()
-ADMIN_SESSIONS = {}
-
-
-def admin_ok(request):
-    t = request.cookies.get("adm", "")
-    return t in ADMIN_SESSIONS and ADMIN_SESSIONS[t] > time.time()
-
-
-def admin_routes():
-    r = web.RouteTableDef()
-
-    @r.post("/login")
-    async def login(request):
-        try:
-            pw = str((await request.json()).get("password") or "")
-        except Exception:
-            pw = ""
-        if not secrets.compare_digest(hashlib.sha256(pw.encode()).digest(), hashlib.sha256(ADMIN_PW.encode()).digest()):
-            await asyncio.sleep(1)
-            return web.json_response({"ok": False, "error": "Wrong password"}, status=401)
-        t = secrets.token_urlsafe(24)
-        ADMIN_SESSIONS[t] = time.time() + 12 * 3600
-        resp = web.json_response({"ok": True})
-        resp.set_cookie("adm", t, httponly=True, samesite="Strict", max_age=12 * 3600)
-        return resp
-
-    @r.get("/api/overview")
-    async def overview(request):
-        racing = sum(1 for rm in ROOMS.values() if rm.race and rm.race.phase != "done")
-        online = sum(1 for rm in ROOMS.values() for p in rm.players.values() if p["online"])
-        return web.json_response({
-            "ok": True, "version": VERSION, "uptime": int(time.time() - STARTED),
-            "rooms": len(ROOMS), "racing": racing, "drivers_online": online,
-            "races_today": q1("SELECT COUNT(*) AS n FROM races WHERE ts > ?", now() - 86400000)["n"],
-            "races_total": q1("SELECT COUNT(*) AS n FROM races")["n"],
-            "client_errors": q("SELECT ts, ver, place, msg, ua, substr(stack, 1, 700) AS stack FROM client_errors ORDER BY id DESC LIMIT 15"),
-        })
-
-    @r.get("/api/rooms")
-    async def rooms(request):
-        out = []
-        for rm in ROOMS.values():
-            rc = rm.race
-            out.append(dict(code=rm.code, created=rm.created, touched=rm.touched, settings=rm.settings,
-                            phase=rc.phase if rc else "lobby", round=rc.round if rc else 0,
-                            players=[dict(name=p["name"], number=p["number"], online=p["online"], bot=p["bot"]) for p in rm.players.values()]))
-        return web.json_response({"ok": True, "rooms": out})
-
-    @r.get("/api/races")
-    async def races(request):
-        return web.json_response({"ok": True, "races": q("SELECT * FROM races ORDER BY id DESC LIMIT 50")})
-
-    @r.post("/api/room/end")
-    async def end_room(request):
-        try:
-            code = str((await request.json()).get("code") or "").upper()
-        except Exception:
-            code = ""
-        rm = ROOMS.get(code)
-        if not rm:
-            return web.json_response({"ok": False, "error": "No such room"}, status=404)
-        await close_room(rm, "Closed from the SCODE Hub.")
-        return web.json_response({"ok": True})
-
-    @r.post("/api/restart")
-    async def restart(request):
-        log("Restart requested from the admin hub.")
-        asyncio.get_running_loop().call_later(0.6, os._exit, 0)
-        return web.json_response({"ok": True})
-
-    return r
-
-
-@web.middleware
-async def admin_guard(request, handler):
-    if request.host.split(":")[0] not in ("127.0.0.1", "localhost"):
-        return web.json_response({"ok": False, "error": "Local only"}, status=403)
-    if request.path != "/login" and not admin_ok(request):
-        return web.json_response({"ok": False, "error": "Log in first"}, status=401)
-    return await handler(request)
-
-
 # ------------------------------------------------------------------ start
 async def main():
     game = web.Application(client_max_size=512 * 1024)
     game.router.add_get("/ws", ws_handler)
     game.router.add_route("*", "/{tail:.*}", game_handler)
-    admin = web.Application(middlewares=[admin_guard])
-    admin.add_routes(admin_routes())
-    for app, port in ((game, GAME_PORT), (admin, ADMIN_PORT)):
-        runner = web.AppRunner(app, access_log=None)
-        await runner.setup()
-        await web.TCPSite(runner, "127.0.0.1", port).start()
-    log(f"{GAME_NAME} server {VERSION} running on port {GAME_PORT} · admin on http://127.0.0.1:{ADMIN_PORT}")
+    runner = web.AppRunner(game, access_log=None)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", GAME_PORT).start()
+    log(f"{GAME_NAME} server {VERSION} running on port {GAME_PORT}")
     asyncio.create_task(ticker())
     while True:
         await asyncio.sleep(3600)

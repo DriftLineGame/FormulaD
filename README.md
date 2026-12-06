@@ -11,18 +11,9 @@ Family beta. Formula D © Éric Randall & Laurent Lavaur · Asmodee · Schulz De
 
 ## Server (LJ's laptop)
 - Runs on the laptop that's plugged into the TV. `start-server.bat` installs aiohttp and downloads cloudflared the first time.
-- Game port **8767**, admin port **5052** (127.0.0.1 only). `server/start-server.bat` starts the server, the tunnel and the server.json push.
+- Game port **8767** (127.0.0.1 only; the Cloudflare tunnel reaches it). `server/start-server.bat` starts the server, the tunnel and the server.json push.
 - Rooms live in memory: restarting the server ends any race in progress. Profile photos are deleted with the room.
 - Race results are saved in `server/data/game.db`.
-
-## Admin routes (SCODE Hub)
-| Route | What it does |
-|---|---|
-| `GET /api/overview` | `rooms`, `racing`, `drivers_online`, `races_today`, `races_total`, recent phone errors |
-| `GET /api/rooms` | live rooms: code, phase, round, drivers |
-| `GET /api/races` | last 50 finished races |
-| `POST /api/room/end` `{"code":"ABCD"}` | close a room |
-| `POST /api/restart` | restart the server |
 
 ## Files
 - `server/engine.py`: every rule (dice, moves, corners, wear, pits, slipstream, collisions, bots). `GEAR_DICE` at the top lists each die's faces.
