@@ -80,7 +80,9 @@ def publish(url):
         try:
             git("pull", "--rebase", "--autostash", "-q")
             git("add", "server.json")
-            git("commit", "-q", "-m", f"Update {GAME} server link")
+            c = git("-c", "user.name=SCODE", "-c", "user.email=scodeai2026@gmail.com", "commit", "-q", "-m", f"Update {GAME} server link")
+            if c.returncode != 0 and "nothing to commit" not in (c.stdout + c.stderr):
+                say("Couldn't save server.json to git: " + (c.stderr.strip() or c.stdout.strip())[:300])
             r = git("push", "-q")
             if r.returncode == 0:
                 branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
