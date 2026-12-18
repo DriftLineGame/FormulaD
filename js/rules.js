@@ -20,7 +20,7 @@ const Rules = (() => {
     else out.push('<li>No turn timer.</li>');
     if(s.teams) out.push('<li>Team race: points for every finishing place; the team with the most points wins. Message your teammate privately in the Radio tab.</li>');
     if(s.buildCar) out.push('<li>Build your own car: spread 20 WP over the six parts before the race.</li>');
-    if(s.mode === 'advanced' && s.drs) out.push('<li>DRS on: start a turn in the tunnel DRS zone with the car ahead in the zone too, and DRS is armed. Flip the DRS switch for +3 spaces (−1 per body damage) on a move that starts inside a DRS zone. The leader never gets DRS. The start straight zone works from lap 2.</li>');
+    if(s.mode === 'advanced' && s.drs) out.push('<li>DRS on: start your move inside a green DRS zone (tunnel straight or start straight) with anyone ahead of you, and the DRS switch lights up green. Flip it for +3 spaces (−1 per body damage). Every zone checks again. The leader never gets DRS.</li>');
     if(s.radio) out.push(`<li>Team radio on: ask your engineer up to ${s.radioPerLap ? s.radioPerLap + ' question' + (s.radioPerLap === 1 ? '' : 's') : 'unlimited questions'} per lap. Answers give facts and odds, not orders.</li>`);
     out.push('<li>Tap the die on your phone to roll; watch the TV for the result. The black die for collisions, engine damage and debris rolls by itself on the TV.</li>');
     return out.join('');
@@ -63,11 +63,11 @@ ${adv ? '<li>If overshooting takes your last tire WP, you spin: you face backwar
 </ul>
 ${adv && settings.drs ? `<h3>DRS <span class="opt-tag">Optional rule</span></h3>
 <ul>
-<li>The tunnel straight is the <b>detection zone</b> (marked "DRS DETECTION"). Start your turn with your car fully in it, with the car directly ahead of you also in it, and DRS is armed for this lap.</li>
-<li>Once armed, you can open DRS on a move that <b>starts</b> inside a DRS zone: the tunnel straight, and the start straight from lap 2. Ending in a zone doesn't count.</li>
+<li>There are two DRS zones, marked green: the tunnel straight and the start straight.</li>
+<li>If your move <b>starts</b> inside a DRS zone and <b>anyone</b> is ahead of you in the race, you get DRS for that move. Each zone checks again on its own.</li>
 <li>DRS adds <b>+3 spaces</b> to your roll, minus 1 for each body WP you've lost. It stacks with slipstream.</li>
 <li>The race leader never gets DRS.</li>
-<li>Flip the DRS switch on your phone before you roll. Green light: you can use it. Red light: you can't.</li></ul>` : ''}
+<li>When you can use it, the DRS switch on your phone flashes green. Tap it before you roll.</li></ul>` : ''}
 
 <h3>Braking</h3>
 <p>You may stop short of your roll (to avoid overshooting, or because cars block the way). ${adv

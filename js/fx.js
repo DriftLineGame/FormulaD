@@ -164,8 +164,8 @@ const FX = (() => {
   }
 
 
-  /* ---------------------------------------------------------------- overtake: a 3D pass between two cars */
-  function numberTex(T, num, color){
+  /* ---------------------------------------------------------------- shared 3D race scenery + car */
+  function numberTex(T, num){
     const c = document.createElement('canvas'); c.width = 256; c.height = 128;
     const g = c.getContext('2d');
     g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(128, 64, 120, 58, 0, 0, Math.PI * 2); g.fill();
@@ -173,90 +173,241 @@ const FX = (() => {
     g.fillText(String(num), 128, 70);
     const t = new T.CanvasTexture(c); t.anisotropy = 4; return t;
   }
+  function checkerTex(T, n = 8){
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    for(let y = 0; y < n; y++) for(let x = 0; x < n; x++){ g.fillStyle = (x + y) % 2 ? '#111' : '#fff'; g.fillRect(x * 256 / n, y * 256 / n, 256 / n, 256 / n); }
+    const t = new T.CanvasTexture(c); return t;
+  }
+  function skyTex(T){
+    const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#6fb2ff'); gr.addColorStop(.55, '#bfe0ff'); gr.addColorStop(1, '#f3efe4');
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 256); return new T.CanvasTexture(c);
+  }
+  // a modern open-wheel car, nose along +x
   function makeCar(T, color, number){
-    const car = new T.Group();
-    const paint = new T.MeshStandardMaterial({ color:new T.Color(color), metalness:.45, roughness:.32 });
-    const dark = new T.MeshStandardMaterial({ color:0x17181c, roughness:.55, metalness:.3 });
-    const tyre = new T.MeshStandardMaterial({ color:0x111113, roughness:.85 });
-    const box = (x, y, z, w, h, d, m, ry = 0) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.y = ry; car.add(b); return b; };
-    // tub, engine cover, nose, sidepods
-    box(0, .38, 0, 2.6, .34, .78, paint);
-    box(-.75, .62, 0, 1.5, .28, .5, paint);
-    const nose = new T.Mesh(new T.CylinderGeometry(.12, .3, 1.5, 12), paint); nose.rotation.z = Math.PI / 2; nose.position.set(1.95, .32, 0); car.add(nose);
-    box(-.15, .36, .55, 1.4, .3, .38, paint); box(-.15, .36, -.55, 1.4, .3, .38, paint);
-    // front and rear wings
-    box(2.6, .14, 0, .42, .05, 2.0, paint); box(2.6, .2, .98, .45, .2, .04, dark); box(2.6, .2, -.98, .45, .2, .04, dark);
-    box(-1.95, 1.0, 0, .48, .07, 1.7, paint); box(-1.85, 1.1, 0, .3, .05, 1.7, dark);
-    box(-1.95, .78, .86, .55, .55, .04, dark); box(-1.95, .78, -.86, .55, .55, .04, dark);
-    box(-1.75, .62, 0, .12, .5, .1, dark);
-    // halo + helmet
-    const halo = new T.Mesh(new T.TorusGeometry(.32, .035, 8, 24, Math.PI), dark); halo.rotation.set(Math.PI / 2, 0, Math.PI / 2); halo.position.set(.15, .78, 0); car.add(halo);
-    const helmet = new T.Mesh(new T.SphereGeometry(.17, 16, 12), new T.MeshStandardMaterial({ color:0xffffff, roughness:.25 })); helmet.position.set(-.05, .78, 0); car.add(helmet);
-    // number roundels (engine cover sides + nose top)
-    const tex = numberTex(T, number, color);
-    const nm = new T.MeshBasicMaterial({ map:tex, transparent:true });
-    const p1 = new T.Mesh(new T.PlaneGeometry(.62, .31), nm); p1.position.set(-.8, .64, .252); car.add(p1);
-    const p2 = new T.Mesh(new T.PlaneGeometry(.62, .31), nm); p2.position.set(-.8, .64, -.252); p2.rotation.y = Math.PI; car.add(p2);
-    const p3 = new T.Mesh(new T.PlaneGeometry(.5, .25), nm); p3.rotation.x = -Math.PI / 2; p3.rotation.z = -Math.PI / 2; p3.position.set(1.45, .52, 0); car.add(p3);
-    // wheels
-    const wg = new T.CylinderGeometry(.36, .36, .36, 24), wheels = [];
-    [[1.55, .92], [1.55, -.92], [-1.35, .95], [-1.35, -.95]].forEach(([x, z]) => {
-      const w = new T.Group(); w.position.set(x, .36, z);
-      const m = new T.Mesh(wg, tyre); m.rotation.x = Math.PI / 2; w.add(m);
-      const rim = new T.Mesh(new T.BoxGeometry(.5, .06, .37), paint); w.add(rim);
-      car.add(w); wheels.push(w);
+    const car = new T.Group(), body = new T.Group(); car.add(body);
+    const paint = new T.MeshStandardMaterial({ color:new T.Color(color), metalness:.55, roughness:.28 });
+    const dark = new T.MeshStandardMaterial({ color:0x15161a, roughness:.5, metalness:.35 });
+    const white = new T.MeshStandardMaterial({ color:0xf4f4f4, roughness:.35, metalness:.2 });
+    const tyreM = new T.MeshStandardMaterial({ color:0x101012, roughness:.9 });
+    const rimM = new T.MeshStandardMaterial({ color:0x9aa0aa, roughness:.3, metalness:.8 });
+    const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); body.add(m); return m; };
+    // floor and tub
+    add(new T.BoxGeometry(3.9, .08, 1.5), dark, -.2, .14, 0);
+    add(new T.CylinderGeometry(.34, .42, 2.3, 16), paint, .1, .42, 0, 0, 0, Math.PI / 2, 1, 1, .95);
+    // nose cone, tapering to the front wing
+    add(new T.CylinderGeometry(.09, .3, 1.6, 14), paint, 1.95, .34, 0, 0, 0, -Math.PI / 2 - .05);
+    // sidepods (squashed spheres) and engine cover sloping to the rear wing
+    add(new T.SphereGeometry(.5, 18, 12), paint, -.25, .38, .52, 0, 0, 0, 1.7, .55, .55);
+    add(new T.SphereGeometry(.5, 18, 12), paint, -.25, .38, -.52, 0, 0, 0, 1.7, .55, .55);
+    add(new T.CylinderGeometry(.12, .34, 1.9, 14), paint, -1.05, .62, 0, 0, 0, Math.PI / 2 - .1);
+    add(new T.BoxGeometry(.5, .32, .34), dark, -.05, .9, 0);                 // airbox
+    // livery stripe
+    add(new T.BoxGeometry(2.4, .03, .16), white, .3, .78, 0);
+    // halo, driver
+    const halo = new T.Mesh(new T.TorusGeometry(.33, .04, 8, 26, Math.PI), dark); halo.rotation.set(Math.PI / 2, 0, Math.PI / 2); halo.position.set(.3, .84, 0); body.add(halo);
+    add(new T.CylinderGeometry(.03, .03, .34, 6), dark, .62, .7, 0, 0, 0, .5);
+    add(new T.SphereGeometry(.16, 16, 12), new T.MeshStandardMaterial({ color:new T.Color(color).lerp(new T.Color('#ffffff'), .5), roughness:.2, metalness:.3 }), .2, .8, 0);
+    // front wing: main plane + two flaps + endplates
+    add(new T.BoxGeometry(.5, .04, 2.1), dark, 2.75, .12, 0);
+    add(new T.BoxGeometry(.32, .03, 2.0), paint, 2.62, .2, 0, 0, 0, -.18);
+    add(new T.BoxGeometry(.55, .26, .04), paint, 2.72, .2, 1.05); add(new T.BoxGeometry(.55, .26, .04), paint, 2.72, .2, -1.05);
+    // rear wing
+    add(new T.BoxGeometry(.5, .06, 1.6), paint, -2.05, 1.02, 0, 0, 0, .12);
+    add(new T.BoxGeometry(.3, .05, 1.6), dark, -1.92, 1.16, 0, 0, 0, .35);
+    add(new T.BoxGeometry(.7, .62, .05), paint, -2.0, .82, .82); add(new T.BoxGeometry(.7, .62, .05), paint, -2.0, .82, -.82);
+    add(new T.BoxGeometry(.14, .5, .1), dark, -1.85, .62, 0);
+    // numbers: engine cover sides + nose
+    const nm = new T.MeshBasicMaterial({ map:numberTex(T, number), transparent:true });
+    add(new T.PlaneGeometry(.6, .3), nm, -.75, .62, .31, 0, 0, -.06);
+    add(new T.PlaneGeometry(.6, .3), nm, -.75, .62, -.31, 0, Math.PI, .06);
+    add(new T.PlaneGeometry(.42, .21), nm, 1.55, .47, 0, -Math.PI / 2, 0, -Math.PI / 2);
+    // wheels with rims
+    const wheels = [];
+    [[1.55, .95, .34, .32], [1.55, -.95, .34, .32], [-1.4, 1.0, .4, .42], [-1.4, -1.0, .4, .42]].forEach(([x, z, r, w]) => {
+      const wg = new T.Group(); wg.position.set(x, r, z);
+      const tyre = new T.Mesh(new T.CylinderGeometry(r, r, w, 28), tyreM); tyre.rotation.x = Math.PI / 2; wg.add(tyre);
+      const rim = new T.Mesh(new T.CylinderGeometry(r * .62, r * .62, w + .02, 18), rimM); rim.rotation.x = Math.PI / 2; wg.add(rim);
+      const spoke = new T.Mesh(new T.BoxGeometry(r * 1.1, .05, w + .04), dark); wg.add(spoke);
+      const band = new T.Mesh(new T.TorusGeometry(r * .86, .015, 6, 28), new T.MeshBasicMaterial({ color:new T.Color(color) })); band.position.z = z > 0 ? w / 2 + .01 : -w / 2 - .01; wg.add(band);
+      car.add(wg); wheels.push(wg);
     });
-    car.userData.wheels = wheels;
+    const sh = new T.Mesh(new T.PlaneGeometry(5.2, 2.4), new T.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:.32, depthWrite:false }));
+    sh.rotation.x = -Math.PI / 2; sh.position.y = .02; car.add(sh);
+    car.userData = { wheels, body };
     return car;
   }
-  async function overtake(host, { a, b, text = '', sub = '' } = {}){
-    const o = overlay(host, 'fx-ot');
-    o.style.setProperty('--c', a.color);
-    o.innerHTML = `<div class="fx-ot-text"><b>${text || 'OVERTAKE!'}</b><span>${sub}</span></div>`;
+  // a straight with kerbs, barriers, a grandstand and moving scenery
+  function raceWorld(T, w, h){
+    const scene = new T.Scene();
+    scene.background = skyTex(T); scene.fog = new T.Fog(0xdde8f2, 26, 75);
+    scene.add(new T.HemisphereLight(0xffffff, 0x7f8a70, .95));
+    const sun = new T.DirectionalLight(0xffffff, 1.15); sun.position.set(6, 10, 8); scene.add(sun);
+    const cam = new T.PerspectiveCamera(36, w / h, .1, 300);
+    const grass = new T.Mesh(new T.PlaneGeometry(500, 120), new T.MeshStandardMaterial({ color:0x6caa4f, roughness:1 })); grass.rotation.x = -Math.PI / 2; grass.position.y = -.02; scene.add(grass);
+    const road = new T.Mesh(new T.PlaneGeometry(500, 8), new T.MeshStandardMaterial({ color:0x4b4e55, roughness:.85 })); road.rotation.x = -Math.PI / 2; scene.add(road);
+    const movers = [], span = 90;
+    const mv = (m, x) => { m.position.x = x; scene.add(m); movers.push(m); return m; };
+    const kerb = [new T.MeshStandardMaterial({ color:0xe3262e }), new T.MeshStandardMaterial({ color:0xffffff })];
+    for(let i = 0; i < span; i++) for(const z of [4.15, -4.15]){ const k = new T.Mesh(new T.BoxGeometry(1, .06, .6), kerb[i % 2]); k.position.set(0, .03, z); mv(k, -span / 2 + i); }
+    for(const z of [3.85, -3.85]) { const ln = new T.Mesh(new T.PlaneGeometry(500, .1), new T.MeshBasicMaterial({ color:0xf2f2f2 })); ln.rotation.x = -Math.PI / 2; ln.position.set(0, .012, z); scene.add(ln); }
+    for(let i = 0; i < 30; i++){ const d = new T.Mesh(new T.PlaneGeometry(1.8, .14), new T.MeshBasicMaterial({ color:0xeaeaea })); d.rotation.x = -Math.PI / 2; d.position.set(0, .014, 0); mv(d, -span / 2 + i * 3); }
+    const ads = [0x2f6fe0, 0xffd23a, 0xe3262e, 0xffffff, 0x1d1f24];
+    for(let i = 0; i < 22; i++){ const b = new T.Mesh(new T.BoxGeometry(3.8, .9, .25), new T.MeshStandardMaterial({ color:ads[i % ads.length], roughness:.6 })); b.position.set(0, .45, -6.2); mv(b, -span / 2 + i * 4.1); }
+    for(let i = 0; i < 12; i++){ const g = new T.Mesh(new T.BoxGeometry(7, 2.6 + (i % 3) * .5, 4), new T.MeshStandardMaterial({ color:i % 2 ? 0xc9ced8 : 0xb4bac6, roughness:.9 })); g.position.set(0, 1.3, -11); mv(g, -span / 2 + i * 7.6); }
+    for(let i = 0; i < 26; i++){ const t = new T.Mesh(new T.ConeGeometry(.9, 2.4, 8), new T.MeshStandardMaterial({ color:0x3f7d3a, roughness:1 })); t.position.set(0, 1.2, i % 2 ? -15 - (i % 3) * 2 : 19 + (i % 3) * 2); mv(t, -span / 2 + i * 3.5); }
+    // speed streaks
+    const streak = new T.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0 });
+    const streaks = [];
+    for(let i = 0; i < 40; i++){ const m = new T.Mesh(new T.BoxGeometry(2 + Math.random() * 3, .02, .02), streak); m.position.set(-span / 2 + Math.random() * span, .3 + Math.random() * 2.2, -3 + Math.random() * 6); scene.add(m); streaks.push(m); }
+    function scroll(v){
+      for(const m of movers){ m.position.x -= v; if(m.position.x < -span / 2) m.position.x += span; }
+      streak.opacity = Math.min(.5, v * .5);
+      for(const m of streaks){ m.position.x -= v * 2.2; if(m.position.x < -span / 2) m.position.x += span; }
+    }
+    return { scene, cam, scroll };
+  }
+  function smokeSystem(T, scene, color = 0xdddddd){
+    const mat = new T.MeshBasicMaterial({ color, transparent:true, opacity:.5, depthWrite:false });
+    const list = [];
+    return {
+      puff(x, y, z, s = .5){ const m = new T.Mesh(new T.SphereGeometry(s, 8, 6), mat.clone()); m.position.set(x, y, z); m.userData = { v:new T.Vector3(-.05 - Math.random() * .08, .02 + Math.random() * .03, (Math.random() - .5) * .05), life:1 }; scene.add(m); list.push(m); },
+      step(){ for(let i = list.length - 1; i >= 0; i--){ const m = list[i]; m.userData.life -= .02; m.position.add(m.userData.v); m.scale.multiplyScalar(1.025); m.material.opacity = .5 * Math.max(0, m.userData.life); if(m.userData.life <= 0){ scene.remove(m); list.splice(i, 1); } } }
+    };
+  }
+  async function scene3D(host, cls, html, ms, build){
+    const o = overlay(host, 'fx-3d ' + cls);
+    o.innerHTML = html;
     const r = renderer();
-    if(!r){ o.classList.add('flat'); await wait(2400); o.classList.add('out'); await wait(300); o.remove(); return; }
+    if(!r){ o.classList.add('flat', 'show'); await wait(2200); o.classList.add('out'); await wait(300); o.remove(); return; }
     const { T, rnd } = r;
     const w = host.clientWidth, h = host.clientHeight;
     rnd.setSize(w, h); o.prepend(rnd.domElement);
-    const scene = new T.Scene(); scene.fog = new T.Fog(0xcfe0f0, 24, 60);
-    scene.background = new T.Color(0xcfe0f0);
-    const cam = new T.PerspectiveCamera(34, w / h, .1, 200);
-    scene.add(new T.HemisphereLight(0xffffff, 0x8a8f99, .95));
-    const sun = new T.DirectionalLight(0xffffff, 1.1); sun.position.set(5, 9, 6); scene.add(sun);
-    // track: asphalt, kerbs, grass, lane dashes that stream past
-    const ground = new T.Mesh(new T.PlaneGeometry(400, 60), new T.MeshStandardMaterial({ color:0x6fae5a, roughness:1 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -.01; scene.add(ground);
-    const road = new T.Mesh(new T.PlaneGeometry(400, 7.2), new T.MeshStandardMaterial({ color:0x55585f, roughness:.9 })); road.rotation.x = -Math.PI / 2; scene.add(road);
-    const movers = [];
-    const kerbMat = [new T.MeshStandardMaterial({ color:0xe3262e }), new T.MeshStandardMaterial({ color:0xffffff })];
-    for(let i = 0; i < 80; i++){
-      for(const z of [3.75, -3.75]){ const k = new T.Mesh(new T.BoxGeometry(1, .05, .5), kerbMat[i % 2]); k.position.set(-40 + i, .02, z); scene.add(k); movers.push(k); }
-    }
-    for(let i = 0; i < 26; i++){ const d = new T.Mesh(new T.BoxGeometry(1.6, .02, .12), new T.MeshBasicMaterial({ color:0xf2f2f2 })); d.position.set(-40 + i * 3.2, .015, 0); scene.add(d); movers.push(d); }
-    for(let i = 0; i < 14; i++){ const bb = new T.Mesh(new T.BoxGeometry(2.2, 1, .3), new T.MeshStandardMaterial({ color:i % 2 ? 0x2f6fe0 : 0xffffff })); bb.position.set(-40 + i * 6, .5, -6.2); scene.add(bb); movers.push(bb); }
-    const ca = makeCar(T, a.color, a.number), cb = makeCar(T, b.color, b.number);
-    scene.add(ca); scene.add(cb);
-    const shadowM = new T.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:.28 });
-    for(const c of [ca, cb]){ const sh = new T.Mesh(new T.PlaneGeometry(5, 2.2), shadowM); sh.rotation.x = -Math.PI / 2; sh.position.y = .02; c.add(sh); }
-    if(window.Sound) setTimeout(() => Sound.play('flyby', .9), 700);
-    const D = 3600, speed = .55;
-    await play(D, (k, e) => {
-      // a starts behind b in b's slipstream, pulls out, draws alongside, then clears it
-      const t = ease(Math.min(1, e / (D * .82)));
-      const ax = -6.5 + 13 * t, az = 1.6 * Math.min(1, Math.max(0, (t - .08) / .3)) - .2 * Math.max(0, (t - .85) / .15);
-      ca.position.set(ax, 0, az); cb.position.set(0, 0, -.1);
-      ca.rotation.y = -.12 * Math.sin(Math.min(1, Math.max(0, (t - .08) / .3)) * Math.PI);
-      for(const m of movers){ m.position.x -= speed; if(m.position.x < -40) m.position.x += 80; }
-      for(const c of [ca, cb]) for(const wl of c.userData.wheels) wl.rotation.z -= .5;
-      // camera: low, beside the track, tracking between the two cars
-      const mid = (ax + 0) / 2;
-      cam.position.set(mid - 4 + e / D * 3, 2.7, 13.5 - e / D * 1.8); cam.lookAt(mid + .8, .3, 0);
-      if(e > 900) o.classList.add('show');
-      if(e > D - 350) o.classList.add('out');
-      rnd.render(scene, cam);
-    });
-    scene.traverse(x => { if(x.geometry) x.geometry.dispose(); if(x.material && x.material.map) x.material.map.dispose(); });
+    const world = raceWorld(T, w, h);
+    const frame = build(T, world, o);
+    await play(ms, (k, e) => { frame(k, e); if(e > ms - 320) o.classList.add('out'); rnd.render(world.scene, world.cam); });
+    world.scene.traverse(x => { if(x.geometry) x.geometry.dispose(); if(x.material && x.material.map) x.material.map.dispose(); });
     o.remove();
   }
+  const spinWheels = (car, v) => { for(const wl of car.userData.wheels) wl.rotation.z -= v; };
 
-  return { dice, drs, overtake, GEARCOL };
+  /* overtake: a slow-motion moment as the noses line up, then the pass */
+  async function overtake(host, { a, b, text = '', sub = '' } = {}){
+    if(window.Sound) setTimeout(() => Sound.play('flyby', .9), 900);
+    await scene3D(host, 'fx-ot', `<div class="fx-cap" style="--c:${a.color}"><b>${text || 'OVERTAKE!'}</b><span>${sub}</span></div>`, 3800, (T, W, o) => {
+      const ca = makeCar(T, a.color, a.number), cb = makeCar(T, b.color, b.number);
+      W.scene.add(ca); W.scene.add(cb); cb.position.set(0, 0, -1.3);
+      return (k, e) => {
+        // time warp: fast, slow-mo as they draw level, fast again
+        const tt = e / 3800, warp = tt < .35 ? tt / .35 * .4 : tt < .65 ? .4 + (tt - .35) / .3 * .2 : .6 + (tt - .65) / .35 * .4;
+        const sp = tt > .35 && tt < .65 ? .25 : 1;
+        const ax = -7 + 14 * ease(warp), pull = Math.min(1, Math.max(0, (warp - .05) / .25));
+        const az = -1.3 + 2.6 * pull - 1.1 * Math.max(0, (warp - .8) / .2);
+        ca.position.set(ax, 0, az); ca.rotation.y = -.15 * Math.sin(pull * Math.PI) + (warp > .8 ? .08 : 0);
+        cb.position.x = Math.sin(e / 300) * .05;
+        W.scroll(.6 * sp); spinWheels(ca, .55 * sp); spinWheels(cb, .5 * sp);
+        const mid = (ax + cb.position.x) / 2;
+        W.cam.position.set(mid - 2.5 + tt * 4, 1.45 + Math.sin(e / 140) * .02, 9.8 - tt * 2.5); W.cam.lookAt(mid + 1, .45, 0);
+        if(e > 700) o.classList.add('show');
+      };
+    });
+  }
+
+  /* spin-out: the rear lets go, a 360 in a cloud of smoke, stopped backwards */
+  async function spinout(host, { color, number, name = '' } = {}){
+    if(window.Sound) Sound.play('crash2', .4);
+    await scene3D(host, 'fx-spin', `<div class="fx-cap bad"><b>SPIN!</b><span>${name} loses it</span></div>`, 3600, (T, W, o) => {
+      const car = makeCar(T, color, number); W.scene.add(car);
+      const smoke = smokeSystem(T, W.scene);
+      let speed = .7;
+      return (k, e) => {
+        const tt = e / 3600;
+        const spinT = Math.min(1, Math.max(0, (tt - .15) / .55));
+        car.rotation.y = -ease(spinT) * Math.PI * 3;        // one and a half turns, ends facing backwards
+        car.position.z = Math.sin(spinT * Math.PI) * 1.4;
+        car.position.x = -3 + 4 * easeOut(Math.min(1, tt / .7));
+        speed = .7 * (1 - easeOut(Math.min(1, tt / .75)));
+        W.scroll(speed); spinWheels(car, speed * .8);
+        car.userData.body.rotation.x = Math.sin(spinT * Math.PI) * .08;
+        if(spinT > 0 && spinT < 1 && Math.random() < .9){ const p = car.localToWorld(new T.Vector3(-1.4, .3, Math.random() < .5 ? 1 : -1)); smoke.puff(p.x, .3, p.z, .5 + Math.random() * .4); }
+        smoke.step();
+        W.cam.position.set(1.5 - tt, 3.2 - tt * .6, 9 - tt * 2); W.cam.lookAt(car.position.x, .4, car.position.z);
+        if(e > 500) o.classList.add('show');
+      };
+    });
+  }
+
+  /* crash: into the barrier, sparks, flying debris, smoke */
+  async function crash(host, { color, number, name = '', why = '' } = {}){
+    await scene3D(host, 'fx-crash', `<div class="fx-cap bad"><b>OUT!</b><span>${name}${why ? ' · ' + why : ''}</span></div>`, 3900, (T, W, o) => {
+      const car = makeCar(T, color, number); W.scene.add(car);
+      const smoke = smokeSystem(T, W.scene, 0x555a60);
+      const bits = [], sparks = [];
+      const paint = new T.MeshStandardMaterial({ color:new T.Color(color), roughness:.4 });
+      const sparkM = new T.MeshBasicMaterial({ color:0xffc040 });
+      let hit = false;
+      return (k, e) => {
+        const tt = e / 3900, hitAt = .32;
+        if(tt < hitAt){
+          const u = tt / hitAt;
+          car.position.set(-6 + 8 * u, 0, -1 + 4.2 * u * u); car.rotation.y = -.5 * u;
+          W.scroll(.6); spinWheels(car, .5);
+        } else {
+          if(!hit){
+            hit = true; if(window.Sound) Sound.play('crash', 1);
+            o.classList.add('impact');
+            for(let i = 0; i < 14; i++){ const m = new T.Mesh(new T.BoxGeometry(.15 + Math.random() * .35, .05 + Math.random() * .12, .1 + Math.random() * .3), i % 3 ? paint : new T.MeshStandardMaterial({ color:0x15161a })); m.position.copy(car.position).add(new T.Vector3(.8, .5, .6)); m.userData = { v:new T.Vector3((Math.random() - .3) * .2, .12 + Math.random() * .18, (Math.random() - .7) * .25), r:new T.Vector3(Math.random(), Math.random(), Math.random()).multiplyScalar(.3) }; W.scene.add(m); bits.push(m); }
+            for(let i = 0; i < 30; i++){ const m = new T.Mesh(new T.BoxGeometry(.25, .02, .02), sparkM); m.position.copy(car.position).add(new T.Vector3(1.2, .4, .9)); m.userData = { v:new T.Vector3((Math.random() - .2) * .35, Math.random() * .25, (Math.random() - .5) * .3) }; W.scene.add(m); sparks.push(m); }
+          }
+          const u = (tt - hitAt) / (1 - hitAt);
+          car.rotation.y = -.5 - easeOut(Math.min(1, u * 2)) * 1.4; car.position.z = 3.2 - easeOut(Math.min(1, u * 2)) * .8;
+          car.userData.body.rotation.z = Math.sin(Math.min(1, u * 3) * Math.PI) * .12;
+          W.scroll(.05 * (1 - u));
+          for(const m of bits){ m.position.add(m.userData.v); m.userData.v.y -= .012; if(m.position.y < .05){ m.position.y = .05; m.userData.v.multiplyScalar(.6); m.userData.v.y = Math.abs(m.userData.v.y) * .3; } m.rotation.x += m.userData.r.x; m.rotation.y += m.userData.r.y; }
+          for(const m of sparks){ m.position.add(m.userData.v); m.userData.v.y -= .015; m.material.opacity = 1; m.visible = u < .35; }
+          if(Math.random() < .5) smoke.puff(car.position.x + 1, .6, car.position.z, .6 + Math.random() * .5);
+        }
+        smoke.step();
+        const shake = hit && tt < .45 ? (Math.random() - .5) * .25 : 0;
+        W.cam.position.set(-1 + tt * 2 + shake, 2.6 + shake, 12 - tt * 2); W.cam.lookAt(car.position.x, .5, car.position.z * .6);
+        if(e > 900) o.classList.add('show');
+      };
+    });
+  }
+
+  /* win: under the chequered flag, confetti */
+  async function win(host, { color, number, name = '' } = {}){
+    if(window.Sound) Sound.play('cheer', 1);
+    await scene3D(host, 'fx-win', `<div class="fx-cap win" style="--c:${color}"><b>WINNER!</b><span>${name} takes the chequered flag</span></div>`, 4600, (T, W, o) => {
+      const car = makeCar(T, color, number); W.scene.add(car);
+      // finish line + gantry + waving flag
+      const chk = checkerTex(T, 8); chk.wrapS = chk.wrapT = T.RepeatWrapping; chk.repeat.set(1, 8);
+      const line = new T.Mesh(new T.PlaneGeometry(1.2, 8), new T.MeshBasicMaterial({ map:chk })); line.rotation.x = -Math.PI / 2; line.position.set(4, .02, 0); W.scene.add(line);
+      const postM = new T.MeshStandardMaterial({ color:0x2a2d34 });
+      const p1 = new T.Mesh(new T.BoxGeometry(.3, 5, .3), postM); p1.position.set(4, 2.5, -4.6); W.scene.add(p1);
+      const p2 = p1.clone(); p2.position.z = 4.6; W.scene.add(p2);
+      const beam = new T.Mesh(new T.BoxGeometry(.4, .7, 9.5), new T.MeshStandardMaterial({ color:0x15161a })); beam.position.set(4, 5, 0); W.scene.add(beam);
+      const fg = new T.PlaneGeometry(2.4, 1.6, 20, 10), ft = checkerTex(T, 6);
+      const flag = new T.Mesh(fg, new T.MeshStandardMaterial({ map:ft, side:T.DoubleSide, roughness:.8 })); flag.position.set(4.2, 3.6, -2.6); W.scene.add(flag);
+      const base = fg.attributes.position.array.slice();
+      const conf = [], cols = [0xffd23a, 0xe3262e, 0x2f8fe0, 0x2fa65a, 0xffffff, new T.Color(color).getHex()];
+      for(let i = 0; i < 160; i++){ const m = new T.Mesh(new T.PlaneGeometry(.12, .2), new T.MeshBasicMaterial({ color:cols[i % cols.length], side:T.DoubleSide })); m.position.set(2 + Math.random() * 6, 6 + Math.random() * 6, -4 + Math.random() * 8); m.userData = { v:-.03 - Math.random() * .04, r:Math.random() * .2 }; m.visible = false; W.scene.add(m); conf.push(m); }
+      return (k, e) => {
+        const tt = e / 4600;
+        const u = Math.min(1, tt / .55);
+        car.position.set(-6 + 12 * easeOut(u), 0, 0);
+        const v = .7 * (1 - u * .85); W.scroll(v); spinWheels(car, v);
+        line.position.x = 4 - (tt < .55 ? 0 : 0);
+        const pa = fg.attributes.position.array;
+        for(let i = 0; i < pa.length; i += 3){ const x = base[i]; pa[i + 2] = Math.sin(x * 2.4 + e / 120) * .18 * (x + 1.2); }
+        fg.attributes.position.needsUpdate = true;
+        flag.rotation.y = Math.sin(e / 300) * .35;
+        if(car.position.x > 3) for(const m of conf){ m.visible = true; m.position.y += m.userData.v; m.rotation.x += m.userData.r; m.rotation.y += m.userData.r; m.position.x += Math.sin(e / 200 + m.position.z) * .01; }
+        W.cam.position.set(9 - tt * 3, 1.6 + tt * 1.2, 8.5 - tt); W.cam.lookAt(car.position.x * .6 + 1.5, 1.2, 0);
+        if(car.position.x > 3) o.classList.add('show');
+      };
+    });
+  }
+
+  return { dice, drs, overtake, spinout, crash, win, GEARCOL };
 })();

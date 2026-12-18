@@ -60,9 +60,22 @@ const Sound = (() => {
     if(!on || !a[k]) return;
     try{ const s = a[k].cloneNode(); s.volume = Math.min(1, vol * .6); s.play().catch(() => {}); if(max) setTimeout(() => { s.pause(); }, max); }catch(e){}
   }
-  return { unlock, play, get on(){ return on; } };
+  let ctx = null;
+  function tick(freq = 880){
+    if(!on) return;
+    try{ ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = freq; o.type = 'square'; g.gain.setValueAtTime(.06, ctx.currentTime); g.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + .09);
+      o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .1); }catch(e){}
+  }
+  return { unlock, play, tick, get on(){ return on; } };
 })();
 window.Sound = Sound;
+
+/* ------------------------------------------------------------------ no accidental page zoom (iPhone ignores user-scalable=no) */
+['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive:false }));
+document.addEventListener('touchmove', e => { if(e.touches.length > 1 && !(e.target.closest && e.target.closest('#pBoard, .board'))) e.preventDefault(); }, { passive:false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => { const n = Date.now(); if(n - lastTouchEnd < 320 && !(e.target.closest && e.target.closest('input, textarea'))) e.preventDefault(); lastTouchEnd = n; }, { passive:false });
 
 /* ------------------------------------------------------------------ network */
 const Net = (() => {
@@ -76,10 +89,25 @@ const Net = (() => {
     opening = false;
     if(!Server.base && !(await Server.connect())){ setTimeout(open, 5000); return; }
     try{ ws = new WebSocket(url()); }catch(e){ return setTimeout(open, 3000); }
-    ws.onopen = () => { ready = true; retry = 0; identify(); queue.splice(0).forEach(send); };
-    ws.onmessage = e => { let m; try{ m = JSON.parse(e.data); }catch(x){ return; } onMessage(m); };
-    ws.onclose = () => { ready = false; setTimeout(() => { if(Server.base) open(); else Server.connect().then(open); }, Math.min(8000, 1000 * ++retry)); };
+    const me = ws;
+    ws.onopen = () => { if(ws !== me) return; ready = true; retry = 0; lastMsg = Date.now(); identify(); queue.splice(0).forEach(send); };
+    ws.onmessage = e => { if(ws !== me) return; lastMsg = Date.now(); let m; try{ m = JSON.parse(e.data); }catch(x){ return; } if(m.t === 'pong') return; onMessage(m); };
+    ws.onclose = () => { if(ws !== me) return; ready = false; setTimeout(() => { if(Server.base) open(); else Server.connect().then(open); }, Math.min(8000, 1000 * ++retry)); };
   }
+  // keep-alive: phones that sleep can leave a dead connection that never closes. Ping, and reconnect at once if it's gone quiet.
+  let lastMsg = Date.now();
+  function revive(){
+    if(!ws) return open();
+    if(ws.readyState !== 1 || Date.now() - lastMsg > 20000){
+      const old = ws; ws = null; ready = false;
+      try{ old.onclose = old.onmessage = old.onopen = null; old.close(); }catch(e){}
+      retry = 0; open();
+    }
+  }
+  setInterval(() => { if(ready && ws && ws.readyState === 1){ try{ ws.send('{"t":"ping"}'); }catch(e){} } revive(); }, 8000);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden){ if(ready && ws && ws.readyState === 1) ws.send('{"t":"ping"}'); setTimeout(revive, 1500); } });
+  window.addEventListener('online', () => setTimeout(revive, 500));
+  window.addEventListener('pageshow', () => setTimeout(revive, 500));
   function send(m){ if(ready && ws.readyState === 1){ if(roomCode && !m.code) m.code = roomCode; ws.send(JSON.stringify(m)); } else queue.push(m); }
   function identify(){
     if(role === 'host'){
@@ -101,12 +129,16 @@ function onMessage(m){
   else if(m.t === 'joined'){ roomCode = m.code; store.set('seat', { code:m.code, pid:m.pid, key:m.key }); setHash('#play/' + m.code); Phone.me = m.pid; }
   else if(m.t === 'error'){
     if(m.code === 'norejoin'){ store.remove('seat'); Phone.me = null; render(); }
+    if(m.code === 'tvbusy' && role === 'player'){ Phone.unroll(); }
     if(m.code === 'noroom' && role !== 'host'){ store.remove('seat'); }
     if(m.code === 'noroom' && role === 'host'){ store.remove('host'); roomCode = null; S = null; setHash('#host'); render(); }
     toast(m.msg);
   }
   else if(m.t === 'closed'){ toast(m.msg, true); store.remove('seat'); S = null; if(role === 'player'){ Phone.me = null; go('home'); } else render(); }
   else if(m.t === 'radio'){ Phone.radioReply(m); }
+  else if(m.t === 'steps'){ Phone.stepsReply(m); }
+  else if(m.t === 'tv'){ if(role === 'player') Phone.tvUpdate(m.seen); }
+  else if(m.t === 'react'){ if(role === 'tv') TV.react(m); }
   else if(m.t === 'team'){ Phone.teamMsg(m.msg); }
   else if(m.t === 'teamlog'){ Phone.teamLog(m.msgs || []); }
   else if(m.t === 'kicked'){ toast('The host removed you from this room.'); store.remove('seat'); Phone.me = null; S = null; go('home'); }
@@ -187,10 +219,12 @@ addEventListener('hashchange', () => { if(!location.hash.startsWith('#' + (role 
 
 
 /* =================================================================== PHONE */
+const REACTS = ['🔥', '😂', '😱', '👏', '😭', '😡', '🏎️', '💨', '👀', '🙏', '💀', '🎉'];
 const Phone = (() => {
   let me = null, built = null, board = null, tab = 'drive', sel = null, plan = null, myEv = 0, revealUntil = 0, revealRoll = null;
   let radioLog = [], radioBusy = false, radioLeft = null, lastKey = '', rolling = false;
   let teamLog = [], teamUnread = 0, radioMode = 'eng', teamDraft = '';
+  let route = null, routeKey = '', routeNext = [], routeOpt = null, routeBusy = false, lookUntil = 0, lookEv = 0, lookGear = 'black', showQuick = false;
   function myCar(){ return S && S.race && S.race.cars[me]; }
 
   function render(){
@@ -284,25 +318,24 @@ const Phone = (() => {
         <div class="ptop" id="pTop"></div>
         <div class="ptabs" id="pTabs"></div>
         <div class="pbody">
-          <div class="pane" id="paneDrive"><div class="mapwrap"><div id="pBoard"></div>
+          <div class="pane" id="paneDrive"><div class="statstrip" id="statStrip"></div><div class="mapwrap"><div id="pBoard"></div>
               <div class="mapbtns"><button id="mMe" aria-label="Find my car">◎</button><button id="mAll" aria-label="Whole track">⤢</button></div>
               <div class="cornerchip" id="cornerChip"></div></div>
             <div class="dock" id="dock"></div></div>
           <div class="pane scroll" id="paneEng" hidden></div>
           <div class="pane" id="paneRadio" hidden></div>
         </div>`;
-      board = Board.create($('#pBoard'), { interactive:true, onReady:() => { refresh(); const c = myCar(); if(c && c.space) board.center(c.space, 2.2); } });
+      board = Board.create($('#pBoard'), { interactive:true, onReady:() => { refresh(); const c = myCar(); if(c && c.space) board.center(c.space, 3.2); } });
       board.onTap((x, y) => tapBoard(x, y));
-      $('#mMe').onclick = () => { const c = myCar(); if(c && c.space) board.center(c.space, 2.6); };
+      $('#mMe').onclick = () => { const c = myCar(); if(c && c.space) board.center(c.space, 3.4); };
       $('#mAll').onclick = () => board.reset();
     }
     refresh();
   }
-  function setTab(t){ tab = t; ['drive', 'eng', 'radio'].forEach(x => { $('#pane' + { drive:'Drive', eng:'Eng', radio:'Radio' }[x]).hidden = x !== t; }); tabs(); if(t === 'eng') engineer(); if(t === 'radio') radioPane(); }
+  function setTab(t){ if(t === 'eng') t = 'drive'; tab = t; ['drive', 'eng', 'radio'].forEach(x => { $('#pane' + { drive:'Drive', eng:'Eng', radio:'Radio' }[x]).hidden = x !== t; }); tabs(); if(t === 'radio') radioPane(); }
   function tabs(){
     const r = S.race, mine = r.pending && r.pending.pid === me;
-    const list = [['drive', mine ? 'Drive · your turn' : 'Drive'], ['eng', 'Engineer']];
-    if(S.settings.radio || teamOn()) list.push(['radio', 'Radio']);
+    const list = [['drive', mine ? 'Drive · your turn' : 'Drive'], ['radio', teamOn() ? 'Radio · team' : 'Radio · react']];
     $('#pTabs').innerHTML = list.map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? 'sel' : ''}${k === 'drive' && mine && tab !== 'drive' ? ' ping' : ''}">${n}${k === 'radio' && teamUnread ? `<i class="badge">${teamUnread}</i>` : ''}</button>`).join('');
     $('#pTabs').querySelectorAll('button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   }
@@ -316,15 +349,13 @@ const Phone = (() => {
       if(e.id <= myEv) continue;
       myEv = e.id;
       if(e.pid !== me) continue;
-      if(e.kind === 'roll'){ revealUntil = Date.now() + 2300; revealRoll = e; rolling = false; setTimeout(() => { lastKey = ''; dock(); }, 2350); }
-      if(e.kind === 'start_roll'){ revealUntil = Date.now() + 2300; revealRoll = { roll:e.roll, gear:'black', result:e.result }; rolling = false; setTimeout(() => { lastKey = ''; dock(); }, 2350); }
+      if(e.kind === 'roll' || e.kind === 'start_roll'){ rolling = false; lookAtTV(e.id, e.kind === 'roll' ? e.gear : 'black'); }
       if(e.kind === 'grid_roll') rolling = false;
       if(e.kind === 'wear') toast(`−${e.n} ${e.part === 'all' ? 'WP' : e.part} (${e.why})`);
       if(e.kind === 'out') toast('You\'re out of the race: ' + e.why);
       if(e.kind === 'spin') toast('You spun! Drive off in 1st gear.');
       if(e.kind === 'finish') toast(`You finished P${e.rank}!`, true);
       if(e.kind === 'timeout') toast('Time ran out, so your move was made for you.');
-      if(e.kind === 'drs_detect') toast('DRS detection: DRS is armed for this lap!', true);
       if(e.kind === 'turn'){ try{ navigator.vibrate && navigator.vibrate([60, 60, 60]); }catch(x){} }
     }
     const order = sortCars(S), pos = order.findIndex(q => q.pid === me) + 1;
@@ -335,10 +366,48 @@ const Phone = (() => {
     $('#pRules').onclick = () => rulesSheet();
     tabs();
     cornerChip(c);
+    statStrip(c);
     dock();
-    if(tab === 'eng') engineer();
     if(tab === 'radio') radioPane();
   }
+  // car stats right on the Drive screen (no extra menu)
+  function statStrip(c){
+    const el = $('#statStrip'); if(!el) return;
+    if(!c){ el.innerHTML = ''; return; }
+    const r = S.race, order = sortCars(S), idx = order.findIndex(q => q.pid === me);
+    const gap = (a, b) => Math.max(0, Math.round((a.dist - b.dist) * LAP_SPACES));
+    const ahead = idx > 0 ? order[idx - 1] : null, behind = idx + 1 < order.length ? order[idx + 1] : null;
+    const parts = c.wp.all != null ? [['all', 'WP']] : PARTS;
+    const short = { tires:'Tire', brakes:'Brake', gearbox:'Gear', body:'Body', engine:'Eng', handling:'Hand', all:'WP' };
+    const wp = parts.map(([k]) => { const v = Math.max(0, c.wp[k]), m = c.wpStart[k] || 1, low = v <= 1;
+      return `<div class="wpc${low ? ' low' : ''}"><small>${short[k]}</small><b>${v}</b><i><u style="width:${v / m * 100}%;background:${low ? '#e3262e' : PART_COL[k]}"></u></i></div>`; }).join('');
+    const ah = ahead && r.cars[ahead.pid] && r.cars[ahead.pid].status === 'racing' ? `▲ ${esc(ahead.name)} +${gap(r.cars[ahead.pid], c)}` : (idx === 0 ? 'Leading' : '');
+    const bh = behind && r.cars[behind.pid] && c.status === 'racing' ? `▼ ${esc(behind.name)} −${gap(c, r.cars[behind.pid])}` : '';
+    el.innerHTML = `<div class="wprow${parts.length === 1 ? ' one' : ''}">${wp}</div><div class="gaps"><span>${ah}</span><span>${bh}</span></div>`;
+  }
+  // after you roll: the whole phone turns the colour of the die until the TV has shown the number
+  function lookAtTV(evId, gear){
+    lookEv = evId; lookGear = gear; lookUntil = Date.now() + (S.tvWatching ? 9000 : 1800);
+    lastKey = ''; dock(); paintLook();
+    setTimeout(() => { if(lookEv === evId){ lookUntil = 0; paintLook(); lastKey = ''; dock(); } }, lookUntil - Date.now() + 50);
+  }
+  function looking(){ return lookUntil > Date.now() && !(S.tvSeen >= lookEv); }
+  function paintLook(){
+    let ov = $('#lookTV');
+    if(!looking()){ if(ov){ ov.classList.add('out'); setTimeout(() => ov.remove(), 300); } return; }
+    if(ov) return;
+    const col = GEARCOL[lookGear] || '#2b2e36';
+    ov = document.createElement('div'); ov.id = 'lookTV'; ov.className = 'looktv'; ov.style.setProperty('--c', col);
+    ov.innerHTML = `<div class="lt-die"><svg viewBox="0 0 100 100"><g fill="rgba(255,255,255,.18)" stroke="rgba(255,255,255,.85)" stroke-width="3">${dieShape(lookGear)}</g></svg></div><b>LOOK AT<br>THE TV</b><span>Your roll is on the big screen</span>`;
+    document.body.appendChild(ov);
+    try{ navigator.vibrate && navigator.vibrate([30, 50, 30, 50, 30]); }catch(e){}
+  }
+  function tvUpdate(seen){
+    if(!S) return; S.tvSeen = seen;
+    if(lookEv && seen >= lookEv && lookUntil){ lookUntil = 0; paintLook(); lastKey = ''; dock(); }
+    else if(S.race && S.race.pending && S.race.pending.pid === me){ lastKey = ''; dock(); }
+  }
+  function tvBusy(){ const r = S.race; return S.tvWatching && r.events.length && S.tvSeen < r.events[r.events.length - 1].id; }
 
   function nextCorner(space){
     const d = board.data; let cur = d.byId[space], n = 0;
@@ -373,11 +442,11 @@ const Phone = (() => {
   function dock(){
     const r = S.race, c = myCar(), pend = r.pending, dk = $('#dock'); if(!dk) return;
     const mine = pend && pend.pid === me, phase = r.phase;
-    const revealing = Date.now() < revealUntil;
-    const key = JSON.stringify([phase, pend && pend.pid, pend && pend.phase, pend && pend.selected, pend && pend.roll, pend && pend.drs, r.gridTied, r.gridRolls && r.gridRolls[me], c && c.status, S.deadline, r.round, r.turn, revealing, plan, rolling, !!sel]);
+    const revealing = looking(), busy = mine && tvBusy();
+    const key = JSON.stringify([phase, pend && pend.pid, pend && pend.phase, pend && pend.selected, pend && pend.roll, pend && pend.drs, r.gridTied, r.gridRolls && r.gridRolls[me], c && c.status, S.deadline, r.round, r.turn, revealing, plan, rolling, busy, route && route.join(), routeOpt && routeOpt.to, routeNext.join(), showQuick]);
     if(key === lastKey) return;
     lastKey = key;
-    if(!(mine && (phase === 'move' || phase === 'slip'))){ board.highlight([]); board.pathLine(null); sel = null; }
+    if(!(mine && (phase === 'move' || phase === 'slip'))){ if(route){ board.highlight([]); board.pathLine(null); } sel = null; route = null; routeKey = ''; routeNext = []; routeOpt = null; }
 
     if(phase === 'done'){
       const res = r.results || [];
@@ -401,9 +470,17 @@ const Phone = (() => {
       } else dk.innerHTML = `<div class="diezone"><div class="rolled">${r.gridRolls[me] ?? '…'}</div><p class="hint">Your grid roll. Waiting for the others.</p></div>`;
       return kickTimer();
     }
-    if(revealing && revealRoll){
-      const g = revealRoll.gear;
-      dk.innerHTML = `<div class="diezone"><div class="lookup"><span class="dshape spin"><svg viewBox="0 0 100 100"><g fill="${GEARCOL[g] || GEARCOL.black}" stroke="rgba(255,255,255,.4)" stroke-width="3">${dieShape(g)}</g></svg></span><b>Look at the TV!</b></div></div>`;
+    if(revealing){
+      dk.innerHTML = `<div class="diezone"><div class="lookup"><b>Look at the TV!</b></div></div>`;
+      return;
+    }
+    if(busy && (phase === 'gear' || phase === 'start' || phase === 'roll')){
+      // your turn, but the TV is still showing the car before you: plan, but no rolling yet
+      const choices = phase === 'gear' ? pend.choices : [];
+      dk.innerHTML = `<div class="tvwait"><span class="spinner"></span><div><b>You're up next!</b><span>Watch the TV: the last car is still moving.</span></div></div>
+        ${phase === 'gear' ? `<div class="gearrow">${[1,2,3,4,5,6].map(g => { const x = choices.find(y => y.g === g); return `<button class="gchip${g === pend.selected ? ' sel' : ''}" style="--c:${GEARCOL[g]}" data-g="${g}" ${x ? '' : 'disabled'}><b>${g}</b><small>${x ? x.range.join('–') : ''}</small></button>`; }).join('')}</div>` : ''}`;
+      dk.querySelectorAll('[data-g]').forEach(b => b.onclick = () => Net.send({ t:'gear', g:+b.dataset.g }));
+      if(phase === 'gear') showReach(pend.selected);
       return;
     }
     if(!mine){
@@ -451,15 +528,14 @@ const Phone = (() => {
     return c.forceFirst ? [1] : out;
   }
   function drsWhy(d){
-    if(!d.armed) return 'DRS is not armed: start a turn in the tunnel DRS zone with the car ahead of you in it too.';
-    if(d.zone == null) return 'DRS armed. Start a move inside a DRS zone to use it.';
-    return 'DRS can\'t be used right now.';
+    if(d.zone == null) return 'DRS works when your move starts inside a green DRS zone (tunnel straight or start straight).';
+    return 'No DRS when you\'re leading the race.';
   }
   function drsSwitch(d){
     const state = d.on ? 'on' : d.available ? 'ready' : 'off';
     return `<button class="drs ${state}" id="drsSw" aria-pressed="${d.on}">
       <span class="led"></span><span class="lever"><i></i></span>
-      <span class="dtxt"><b>DRS</b><small>${d.on ? `Open: +${d.bonus} spaces` : d.available ? `Ready: +${d.bonus}. Flip to open` : d.armed ? 'Armed: not in a zone' : 'Not available'}</small></span>
+      <span class="dtxt"><b>${d.available && !d.on ? 'DRS AVAILABLE' : d.on ? 'DRS OPEN' : 'DRS'}</b><small>${d.on ? `+${d.bonus} spaces on this roll` : d.available ? `Tap to open: +${d.bonus} spaces` : d.zone == null ? 'Start in a DRS zone' : 'Leader: no DRS'}</small></span>
       <svg class="wingmini" viewBox="0 0 60 30"><rect x="2" y="4" width="4" height="22" rx="1" fill="#555"/><rect x="54" y="4" width="4" height="22" rx="1" fill="#555"/>
         <rect x="8" y="18" width="44" height="4" rx="2" fill="currentColor"/><rect class="flap" x="8" y="10" width="44" height="3.4" rx="1.7" fill="currentColor"/></svg></button>`;
   }
@@ -484,40 +560,68 @@ const Phone = (() => {
     const lane = laneName(o.to);
     return (o.steps === roll ? 'Full move' : `Stop after ${o.steps}`) + ` · ${lane}`;
   }
+  // ---------- move: tap your own route, space by space (only legal next spaces light up)
   function showOptions(){
-    const r = S.race, pend = r.pending, dk = $('#dock'), opts = pend.options;
-    board.highlight(opts.map(o => ({ id:o.to, cls:sel && sel.to === o.to ? 'sel' : optClass(o), box:myCar().box })));
-    if(!sel){
-      if(dk.dataset.centered !== String(r.turn) + pend.roll){
-        dk.dataset.centered = String(r.turn) + pend.roll;
-        const full = opts.filter(o => o.steps === Math.max(...opts.map(x => x.steps)));
-        board.center(full[0] && full[0].to !== 'PIT' ? full[0].to : myCar().space, 2.2);
-      }
-      const head = pend.phase === 'slip' ? `<div class="okbox">Slipstream! Up to 3 more spaces. Tap a space, or skip.</div>`
-        : `<div class="rollhead"><span class="rollnum">${pend.roll}</span><div><b>${pend.great_start ? 'Great start!' : 'spaces to move'}</b><span class="muted small">Tap a highlighted space on the map, or pick one below.</span></div></div>`;
-      dk.innerHTML = `${timerRing()}${head}
-        <div class="optlist">${opts.slice(0, 5).map((o, i) => `<button class="opt ${optClass(o)}" data-i="${i}"><b>${esc(optName(o, pend.roll))}</b><span>${optSummary(o) || 'No wear'}</span></button>`).join('')}</div>
-        ${pend.phase === 'slip' ? '<button class="btn" id="skipSlip">No slipstream</button>' : ''}`;
-      dk.querySelectorAll('[data-i]').forEach(b => b.onclick = () => pick(opts[+b.dataset.i]));
-      const sk = $('#skipSlip'); if(sk) sk.onclick = () => Net.send({ t:'move', to:'SKIP' });
-      return;
+    const r = S.race, pend = r.pending, dk = $('#dock'), opts = pend.options, c = myCar();
+    const key = String(r.turn) + '|' + pend.phase + '|' + pend.roll + '|' + r.round;
+    if(routeKey !== key){
+      routeKey = key; routeOpt = null; routeNext = []; showQuick = false;
+      route = [opts.length && opts[0].path && opts[0].path.length ? opts[0].path[0] : c.space];
+      askSteps(); board.center(route[0], 3.2);
     }
-    const o = sel, lines = [];
-    lines.push(['Spaces', `${o.steps}${o.steps < pend.roll && o.to !== 'PIT' ? ` of ${pend.roll}` : ''}`]);
-    if(Object.keys(o.brake || {}).length) lines.push(['Braking', costText(o.brake)]);
-    if(o.penalty) lines.push(['Overshoot', `−${o.penalty} ${S.settings.mode === 'advanced' ? 'tire ' : ''}WP`]);
-    if(o.collide) lines.push(['Collision risk', `next to ${o.collide} car${o.collide > 1 ? 's' : ''}`]);
-    if(o.debris) lines.push(['Debris', `${o.debris} space${o.debris > 1 ? 's' : ''}`]);
-    if(o.slip) lines.push(['Slipstream', '+3 more after this']);
-    if(o.spin) lines.push(['Spin', 'you spin and restart in 1st']);
-    if(o.finish) lines.push(['Finish', 'you cross the line!']);
-    if(o.to === 'PIT') lines.push(['Pit stop', S.settings.mode === 'advanced' ? 'tires refilled, then the crew roll' : 'all WP back']);
-    dk.innerHTML = `${timerRing()}<div class="preview card">${lines.map(([a, b]) => `<div class="line"><span class="muted">${a}</span><b>${esc(b)}</b></div>`).join('')}</div>
-      ${o.elim ? '<div class="warnbox">This move knocks you out of the race.</div>' : (lines.length === 1 ? '<div class="okbox">Clean move, no wear.</div>' : '')}
-      <div class="row"><button class="btn ghost grow" id="back">Back</button><button class="btn ${o.elim ? 'red' : 'go'} grow" id="confirm">${o.elim ? 'Confirm anyway' : 'Confirm move'}</button></div>`;
-    $('#back').onclick = () => { sel = null; lastKey = ''; board.pathLine(null); dock(); };
-    $('#confirm').onclick = () => { Net.send({ t:'move', to:o.to }); sel = null; board.pathLine(null); board.highlight([]); };
+    paintRoute();
+    const N = pend.roll, used = route.length - 1, o = routeOpt;
+    const head = pend.phase === 'slip'
+      ? `<div class="routehead slip"><span class="rollnum">+3</span><div><b>Slipstream!</b><span>Tap up to 3 more spaces, or skip.</span></div></div>`
+      : `<div class="routehead"><span class="rollnum">${N}</span><div><b>${pend.great_start ? 'Great start! ' : ''}${used} of ${N} spaces</b><span>${used === 0 ? 'Tap the glowing spaces to drive, one at a time.' : routeNext.length ? 'Keep tapping, or tap a space on your route to go back.' : 'Route done. Confirm it.'}</span></div></div>`;
+    const lines = [];
+    if(o){
+      if(Object.keys(o.brake || {}).length) lines.push(['bad', `Braking ${costText(o.brake)}`]);
+      if(o.penalty) lines.push(['bad', `Overshoot −${o.penalty} ${S.settings.mode === 'advanced' ? 'tire ' : ''}WP`]);
+      if(o.spin) lines.push(['bad', 'You spin out']);
+      if(o.collide) lines.push(['warn', `Collision risk: next to ${o.collide} car${o.collide > 1 ? 's' : ''}`]);
+      if(o.debris) lines.push(['warn', `Debris on ${o.debris} space${o.debris > 1 ? 's' : ''}`]);
+      if(o.slipNext) lines.push(['good', 'Slipstream after this (+3)']);
+      if(o.finish) lines.push(['good', 'You cross the finish line!']);
+      if(o.to === 'PIT') lines.push(['good', 'Into the pits']);
+    }
+    // the big button only confirms a finished route; stopping short (braking) is a separate, deliberate button
+    const done = o && (!routeNext.length || o.finish || o.to === 'PIT');
+    const canConfirm = !!done, label = !done ? (routeNext.length ? `Tap ${N - used} more space${N - used === 1 ? '' : 's'}` : 'No legal route here') : o.elim ? 'Confirm (you\'re OUT)' : o.to === 'PIT' ? 'Confirm: pit stop' : o.steps < N && !o.finish ? 'Brake and stop here' : 'Confirm move';
+    const brakeBtn = o && !done && used > 0 ? `<button class="btn sm" id="rBrake">Stop here instead (${o.elim ? 'OUT' : costText(o.brake) || 'no cost'})</button>` : '';
+    dk.innerHTML = `${timerRing()}${head}
+      ${lines.length ? `<div class="routeinfo">${lines.map(([k, t]) => `<span class="ri ${k}">${esc(t)}</span>`).join('')}</div>` : (o && !o.elim ? '<div class="routeinfo"><span class="ri good">Clean move, no wear</span></div>' : '')}
+      <div class="routebtns"><button class="btn ghost" id="rUndo" ${used ? '' : 'disabled'}>↶ Undo</button><button class="btn ${o && o.elim ? 'red' : 'go'} grow" id="rGo" ${canConfirm ? '' : 'disabled'}>${label}</button></div>
+      ${brakeBtn}
+      ${pend.phase === 'slip' ? '<button class="btn" id="skipSlip">No slipstream</button>' : ''}
+      <button class="linkbtn" id="rQuick">${showQuick ? 'Hide suggested moves' : 'Suggested moves'}</button>
+      ${showQuick ? `<div class="optlist">${opts.slice(0, 4).map((q, i) => `<button class="opt ${optClass(q)}" data-i="${i}"><b>${esc(optName(q, N))}</b><span>${optSummary(q) || 'No wear'}</span></button>`).join('')}</div>` : ''}`;
+    $('#rUndo').onclick = () => { if(route.length > 1){ route.pop(); askSteps(); } };
+    $('#rGo').onclick = () => { if(!routeOpt) return; Net.send({ t:'move', path:route.slice() }); try{ navigator.vibrate && navigator.vibrate(30); }catch(e){} routeOpt = null; routeNext = []; board.highlight([]); };
+    $('#rQuick').onclick = () => { showQuick = !showQuick; lastKey = ''; dock(); };
+    const rb = $('#rBrake'); if(rb) rb.onclick = () => { if(routeOpt){ Net.send({ t:'move', path:route.slice() }); routeOpt = null; routeNext = []; board.highlight([]); } };
+    dk.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const q = opts[+b.dataset.i]; route = q.path.slice(); askSteps(); });
+    const sk = $('#skipSlip'); if(sk) sk.onclick = () => Net.send({ t:'move', to:'SKIP' });
   }
+  function askSteps(){
+    routeBusy = true; routeOpt = null; routeNext = [];
+    Net.send({ t:'steps', path:route.slice() });
+    lastKey = ''; dock();
+  }
+  function stepsReply(m){
+    if(!route || JSON.stringify(m.path) !== JSON.stringify(route)) return;     // an old answer
+    routeBusy = false; routeNext = m.next || []; routeOpt = m.opt || null;
+    lastKey = ''; dock();
+  }
+  function paintRoute(){
+    if(!route || !board.data) return;
+    const hs = routeNext.map(id => ({ id, cls:board.data.byId[id] && board.data.byId[id].pit ? 'next pitnext' : 'next' }));
+    route.slice(1).forEach(id => hs.push({ id, cls:'onroute' }));
+    if(routeOpt && routeOpt.to !== 'PIT') hs.push({ id:route[route.length - 1], cls:routeOpt.elim ? 'bad' : 'routeend' });
+    board.highlight(hs);
+    board.pathLine(route.length > 1 ? route : null);
+  }
+  function pick(o){ route = o.path.slice(); askSteps(); }
   function optSummary(o){
     const b = [];
     if(o.elim) b.push('OUT');
@@ -531,15 +635,21 @@ const Phone = (() => {
   function laneName(id){ const s = board.data.byId[id]; return s ? (s.pit ? 'pit lane' : ['left lane', 'middle', 'right lane'][s.lane + 1]) : ''; }
   function pick(o){ sel = o; board.pathLine(o.path); lastKey = ''; dock(); }
   function tapBoard(x, y){
-    const r = S && S.race; if(!r) return;
+    const r = S && S.race; if(!r || !route) return;
     const pend = r.pending;
-    if(pend && pend.pid === me && (r.phase === 'move' || r.phase === 'slip')){
-      let o = null;
-      const s = board.spaceAt(x, y);
-      if(s) o = pend.options.find(q => q.to === s.id);
-      if(!o){ const pit = pend.options.find(q => q.to === 'PIT'); if(pit){ const b = board.data.pit.boxes[myCar().box]; if(Math.hypot(b.center[0] - x, b.center[1] - y) < 40) o = pit; } }
-      if(o){ if(tab !== 'drive') setTab('drive'); pick(o); }
-    }
+    if(!(pend && pend.pid === me && (r.phase === 'move' || r.phase === 'slip'))) return;
+    if(tab !== 'drive') setTab('drive');
+    const s = board.spaceAt(x, y);
+    // the pit box area counts as the pit lane entry
+    const pitNext = routeNext.find(id => board.data.byId[id] && board.data.byId[id].pit);
+    if(pitNext){ const b = board.data.pit.boxes[myCar().box]; if((!s || board.data.byId[s.id].pit) && b && Math.hypot(b.center[0] - x, b.center[1] - y) < 60){ route.push(pitNext); return askSteps(); } }
+    if(!s) return;
+    if(routeNext.includes(s.id)){ route.push(s.id); try{ navigator.vibrate && navigator.vibrate(12); }catch(e){} return askSteps(); }
+    const at = route.indexOf(s.id);
+    if(at >= 0 && at < route.length - 1){ route = route.slice(0, at + 1); return askSteps(); }
+    const o = pend.options.find(q => q.to === s.id);
+    if(o){ route = o.path.slice(); return askSteps(); }
+    toast('Tap one of the glowing spaces next to your route.');
   }
 
   /* ---------- engineer tab */
@@ -590,6 +700,13 @@ const Phone = (() => {
     const pane = $('#paneRadio'); if(!pane || !S.race) return;
     const eng = !!S.settings.radio, team = teamOn();
     if(!eng) radioMode = 'team'; else if(!team) radioMode = 'eng';
+    const reacts = `<div class="reactbar">${REACTS.map(e => `<button data-r="${e}" aria-label="React ${e}">${e}</button>`).join('')}</div>`;
+    if(!eng && !team){
+      if(pane.dataset.sig === 'react') return;
+      pane.dataset.sig = 'react';
+      pane.innerHTML = `${reacts}<p class="muted small" style="padding:14px">Tap an emoji to send it to the TV. Everyone sees it float up.</p>`;
+      bindReacts(pane); return;
+    }
     if(radioMode === 'team'){ teamUnread = 0; tabs(); }
     const r = S.race, per = S.settings.radioPerLap, used = (r.radioUsed || {})[me] || 0;
     const left = per ? Math.max(0, per - used) : null;
@@ -620,7 +737,16 @@ const Phone = (() => {
       pane.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => sendTxt(b.dataset.quick));
     }
     pane.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { radioMode = b.dataset.m; radioPane(); });
+    pane.insertAdjacentHTML('afterbegin', reacts); bindReacts(pane);
     const lg = $('#radioLog'); if(lg) lg.scrollTop = lg.scrollHeight;
+  }
+  let reactAt = 0;
+  function bindReacts(pane){
+    pane.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+      if(Date.now() - reactAt < 1100) return; reactAt = Date.now();
+      Net.send({ t:'react', e:b.dataset.r }); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+      try{ navigator.vibrate && navigator.vibrate(15); }catch(e){}
+    });
   }
   function radioReply(m){
     radioBusy = false;
@@ -650,7 +776,7 @@ const Phone = (() => {
     setTimeout(() => a.remove(), 7000);
   }
 
-  return { render, radioReply, teamMsg, teamLog:teamLog_, get me(){ return me; }, set me(v){ me = v; built = null; teamLog = []; teamUnread = 0; } };
+  return { render, radioReply, teamMsg, teamLog:teamLog_, stepsReply, tvUpdate, unroll(){ rolling = false; lastKey = ''; if(built === 'race') dock(); }, get me(){ return me; }, set me(v){ me = v; built = null; teamLog = []; teamUnread = 0; } };
 })();
 
 /* =================================================================== HOST */
@@ -756,7 +882,9 @@ const Host = (() => {
 /* =================================================================== TV */
 const TV = (() => {
   let board = null, mode = null, queue = [], busy = false, seen = 0, lastState = null, car3d = null, alt = 0;
-  let shown = null, activePid = null, flyStarted = false, recvAt = Date.now(), busySince = 0, gen = 0;
+  let shown = null, activePid = null, flyStarted = false, recvAt = Date.now(), busySince = 0, gen = 0, movesSince3D = 9;
+  const stats = {}; const stat = pid => stats[pid] || (stats[pid] = { passes:0, lost:0, longest:0, spins:0, stalls:0, drs:0, great:0 });
+  let prevRank = {}, arrows = {};
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   function boot(){
@@ -868,7 +996,7 @@ const TV = (() => {
     let q = $('#qualiOv');
     if(r.phase !== 'intro' || !lastState.introUntil){ if(q) q.remove(); const t = $('#flyTag'); if(t) t.remove(); return; }
     const startLocal = lastState.introStart - clockOffset, endLocal = lastState.introUntil - clockOffset;
-    const flyAt = startLocal + Math.max(3000, endLocal - startLocal - 16000);
+    const flyAt = startLocal + Math.max(3000, endLocal - startLocal - 14000);
     if(Date.now() < flyAt){
       if(!q){
         q = document.createElement('div'); q.id = 'qualiOv'; q.className = 'quali'; stage.appendChild(q);
@@ -908,8 +1036,11 @@ const TV = (() => {
     const st = lastState; if(!st || !st.race) return;
     const r = st.race, order = sortCars(st), el = $('#trows'); if(!el) return;
     const lead = order[0] && r.cars[order[0].pid];
+    const nowT = Date.now();
+    if(r.phase !== 'intro' && r.phase !== 'grid') order.forEach((p, i) => { const was = prevRank[p.pid]; if(was != null && was !== i) arrows[p.pid] = { d:was - i, until:nowT + 9000 }; prevRank[p.pid] = i; });
     el.innerHTML = order.slice(0, 10).map((p, i) => {
       const c = r.cars[p.pid];
+      const ar = arrows[p.pid] && arrows[p.pid].until > nowT ? arrows[p.pid] : null;
       let gap = '';
       if(c.status === 'finished') gap = 'FIN';
       else if(c.status === 'out') gap = 'OUT';
@@ -917,7 +1048,7 @@ const TV = (() => {
       else { const ref = alt ? r.cars[order[i - 1].pid] : lead; gap = '+' + Math.max(0, Math.round(((ref.status === 'finished' ? c.dist + .001 : ref.dist) - c.dist) * LAP_SPACES)) + (alt ? ' ▲' : ''); }
       const drs = st.settings.drs && r.drsArmed && r.drsArmed[p.pid] && c.status === 'racing';
       return `<div class="trow${r.current === p.pid ? ' active' : ''}${c.status !== 'racing' ? ' ' + c.status : ''}">
-        <span class="tp">${i + 1}</span><span class="tc" style="background:${p.color}"></span>
+        <span class="tp">${i + 1}${ar ? `<i class="parr ${ar.d > 0 ? 'up' : 'down'}">${ar.d > 0 ? '▲' : '▼'}${Math.abs(ar.d)}</i>` : ''}</span><span class="tc" style="background:${p.color}"></span>
         <div class="ph" style="${phStyle(p)}">${p.photo ? '' : initials(p)}</div>
         <div class="tn"><b>${esc(p.name)}</b><span>${c.status === 'racing' ? esc(wpShort(c)) : ''}${drs ? ' <em>DRS</em>' : ''}</span></div>
         <span class="tg">${gap}</span>${c.gear ? `<span class="tgear" style="background:${GEARCOL[c.gear]};color:${c.gear === 1 ? '#141414' : '#fff'}">${c.gear}</span>` : '<span class="tgear"></span>'}</div>`;
@@ -980,6 +1111,7 @@ const TV = (() => {
         await driverCard(p, e.pid); break;
       case 'gear': logEv(e); if(p) island(p, `Gear ${e.gear}`); break;
       case 'drs_open':
+        if(e.pid) stat(e.pid).drs++;
         logEv(e); if(p && !quick) await FX.drs(stage, { color:p.color, name:p.name, bonus:e.bonus }); break;
       case 'drs_close': break;
       case 'drs_detect': logEv(e); if(p && !quick) await banner(`DRS enabled · ${p.name}`, 'green', 1800); break;
@@ -994,6 +1126,7 @@ const TV = (() => {
         if(p){
           if(!quick) await FX.dice(stage, { kind:'black', value:e.roll, label:`${p.name} · start`, sub:e.result === 'stall' ? 'STALLED!' : e.result === 'great' ? 'GREAT START! +4' : 'clean getaway' });
           logEv(e);
+          if(e.result === 'stall') stat(e.pid).stalls++; if(e.result === 'great') stat(e.pid).great++;
           if(!quick && e.result === 'stall') await banner(`${p.name} stalls on the grid!`, 'bad');
           if(!quick && e.result === 'great') await banner(`${p.name} rockets off the line!`, 'good');
         }
@@ -1025,14 +1158,14 @@ const TV = (() => {
         break;
       }
       case 'spin':
-        logEv(e); if(shown && shown[e.pid]) shown[e.pid].spun = true;
+        logEv(e); if(shown && shown[e.pid]) shown[e.pid].spun = true; if(e.pid) stat(e.pid).spins++;
         Sound.play('crash2', .5); await board.spin(e.pid);
-        if(!quick) await banner(`${p ? p.name : ''} spins!`, 'bad', 2000, true);
+        if(!quick && p) await FX.spinout(stage, { color:p.color, number:p.number, name:p.name });
         break;
       case 'out': {
         const at = board.carXY(e.pid);
         Sound.play('crash2', .9); if(at){ board.burst(at.x, at.y, 'crash'); board.camTo(at.x, at.y, 2.6, .1); } board.shake();
-        logEv(e); if(!quick) await banner(`${p ? p.name : ''} is OUT of the race!`, 'bad', 2800, true);
+        logEv(e); if(!quick && p) await FX.crash(stage, { color:p.color, number:p.number, name:p.name, why:e.why || '' });
         if(shown && shown[e.pid]) shown[e.pid].status = 'out'; syncCars(); break;
       }
       case 'pit':
@@ -1043,11 +1176,13 @@ const TV = (() => {
       case 'slip_offer': logEv(e); if(!quick && p) await banner(`${p.name} catches the slipstream!`, 'good', 1600); break;
       case 'finish':
         Sound.play('cheer', .9); logEv(e); if(shown && shown[e.pid]) shown[e.pid].status = 'finished'; syncCars();
-        if(!quick) await banner(e.rank === 1 ? `${p ? p.name : ''} WINS THE RACE!` : `${p ? p.name : ''} finishes P${e.rank}`, 'win', 3200, e.rank === 1);
+        if(!quick && p && e.rank === 1) await FX.win(stage, { color:p.color, number:p.number, name:p.name });
+        else if(!quick) await banner(`${p ? p.name : ''} finishes P${e.rank}`, 'win', 2400);
         break;
       case 'race_over': logEv(e); if(!$('#tv .results')) results(); break;
       case 'undo': logEv(e); queue.length = 0; shown = null; syncCars(); board.reset(); break;
-      case 'round': case 'timeout': case 'wear': logEv(e); break;
+      case 'wear': logEv(e); if(e.pid) stat(e.pid).lost += e.n || 0; break;
+      case 'round': case 'timeout': logEv(e); break;
       default: break;
     }
   }
@@ -1059,10 +1194,13 @@ const TV = (() => {
     const steps = Math.max(1, e.steps);
     const per = quick ? 15 : Math.max(190, Math.min(360, 6500 / steps));
     if(!quick){ const s0 = board.data.byId[e.path[0]]; if(s0) board.camTo(s0.c[0], s0.c[1], steps > 14 ? 1.7 : 2.1, .08); await wait(450); }
+    if(shown && shown[e.pid]) shown[e.pid].spun = false;       // a spun car turns back round as it drives off
+    if(e.pid) stat(e.pid).longest = Math.max(stat(e.pid).longest, steps);
     Sound.play('car', steps >= 10 ? .6 : .35, Math.min(7000, steps * per + 400));
     await board.animate(e.pid, e.path, per, { follow:!quick });
     if(shown && shown[e.pid] && e.path && e.path.length){ shown[e.pid].space = e.path[e.path.length - 1]; shown[e.pid].inBox = false; }
     syncCars(); logEv(e);
+    movesSince3D++;
     if(quick) return;
     // drama: overtakes, the lead, and parking right in front of a corner
     const after = shownOrder();
@@ -1070,16 +1208,26 @@ const TV = (() => {
     if(was > 0 && now >= 0 && now < was){
       const passed = before.slice(now, was).filter(x => x !== e.pid).map(x => player(x)).filter(Boolean);
       if(passed.length){
-        const names = passed.map(x => x.name).join(' and ');
-        Sound.play('crowd', now === 0 ? .8 : .5);
-        await FX.overtake($('#stage'), { a:{ color:p.color, number:p.number }, b:{ color:passed[0].color, number:passed[0].number },
-          text:now === 0 ? 'INTO THE LEAD!' : 'OVERTAKE!', sub:`${p.name} passes ${names}` });
+        stat(e.pid).passes += passed.length;
+        const names = passed.length > 2 ? `${passed.length} cars` : passed.map(x => x.name).join(' and ');
+        const lead = now === 0;
+        // 3D replay for the big moments only, so a 10-car race keeps moving: a new leader (after the start),
+        // or a pass when no replay has played for the last few moves. Everything else gets a quick banner.
+        const big = (e.round || 1) >= 2 && (lead || movesSince3D >= 5);
+        Sound.play('crowd', lead ? .8 : .45);
+        if(big){
+          movesSince3D = 0;
+          await FX.overtake($('#stage'), { a:{ color:p.color, number:p.number }, b:{ color:passed[0].color, number:passed[0].number },
+            text:lead ? 'INTO THE LEAD!' : 'OVERTAKE!', sub:`${p.name} passes ${names}` });
+        } else {
+          await banner(lead ? `${p.name} takes the lead!` : `${p.name} passes ${names}`, lead ? 'win' : 'good', 1400);
+        }
       }
     }
     const end = board.data.byId[e.path[e.path.length - 1]];
     if(end && end.corner == null && !end.pit){
       const nx = board.data.byId[end.next[0]];
-      if(nx && nx.corner != null){ await banner(`${p.name} parks it one space before ${board.data.corners[nx.corner].name}!`, 'warn', 2000); }
+      if(nx && nx.corner != null && Math.random() < .5){ await banner(`${p.name} parks it right before ${board.data.corners[nx.corner].name}!`, 'warn', 1300); }
     }
     await wait(600);
   }
@@ -1102,7 +1250,7 @@ const TV = (() => {
       <div class="info"><span class="pos">P${pos}</span><div><div class="nm">${esc(p.name)}</div><div class="meta">#${esc(p.number)}${team ? ' · ' + esc(team) : ''} · gear ${c.gear || '–'} · ${esc(wpShort(c.wp ? c : { wp:{ all:'' } }))}</div></div></div></div>`;
     stage.appendChild(d);
     if(Math.random() < .3) Sound.play('radio', .45);
-    await wait(1700);
+    await wait((lastState.players || []).length > 6 ? 1150 : 1700);      // shorter with a big grid, so rounds keep moving
     d.classList.add('out'); await wait(300); d.remove();
   }
   async function banner(text, cls, ms = 2400, big = false){
@@ -1154,8 +1302,46 @@ const TV = (() => {
     ov.innerHTML = `<div class="resgrid"><div style="display:grid;gap:2vw;justify-items:center"><h1 style="font-size:3.4vw">Race results</h1><div class="podium">${pod}</div></div>
       <div style="display:grid;gap:2vw;align-content:center"><table>${r.results.map((pid, i) => { const p = player(pid), c = r.cars[pid]; return `<tr><td>${i + 1}</td><td><b>${esc(p.name)}</b></td><td class="muted">${c.status === 'out' ? 'Out' : 'Finished'}</td>${st.settings.teams ? `<td>${c.points} pts</td>` : ''}</tr>`; }).join('')}</table>${teams ? '<h2 style="font-size:1.6vw">Teams</h2>' + teams : ''}</div></div>
       <div class="credits" style="position:absolute;left:2vw;bottom:1.5vw;font-size:.9vw"><img src="assets/sdg-logo.png" alt="" style="width:2.6vw;height:2.6vw"><div>Formula D © Éric Randall &amp; Laurent Lavaur · Asmodee · Schulz Design Group<br><b>Made and powered by SCODE</b></div></div>`;
+    const aw = awards(r);
+    if(aw.length){ const a = document.createElement('div'); a.className = 'awards'; a.innerHTML = `<h2>Race awards</h2><div class="awrow">${aw.map(x => `<div class="aw" style="--c:${x.p.color}"><span class="ai">${x.icon}</span><b>${esc(x.title)}</b><span class="an">${esc(x.p.name)}</span><small>${esc(x.why)}</small></div>`).join('')}</div>`; ov.appendChild(a); }
     root.appendChild(ov);
+    Sound.play('cheer', .7);
   }
+  function awards(r){
+    const out = [], pids = Object.keys(r.cars).filter(pid => player(pid));
+    const best = (f, min = 1) => { let b = null, v = min - 1; for(const pid of pids){ const x = f(stat(pid)); if(x > v){ v = x; b = pid; } } return b ? [player(b), v] : null; };
+    let a;
+    if((a = best(s => s.passes))) out.push({ icon:'🏎️', title:'Overtake King', p:a[0], why:`${a[1]} car${a[1] > 1 ? 's' : ''} passed` });
+    if((a = best(s => s.lost, 2))) out.push({ icon:'💥', title:'Demolition Derby', p:a[0], why:`${a[1]} WP lost` });
+    if((a = best(s => s.longest, 10))) out.push({ icon:'🚀', title:'Rocket Ship', p:a[0], why:`${a[1]} spaces in one move` });
+    if((a = best(s => s.spins + s.stalls))) out.push({ icon:'🍌', title:'Banana Peel', p:a[0], why:'spins and stalls' });
+    if(out.length < 4 && (a = best(s => s.drs))) out.push({ icon:'💨', title:'DRS Merchant', p:a[0], why:`DRS opened ${a[1]}×` });
+    if(out.length < 4 && (a = best(s => s.great))) out.push({ icon:'⚡', title:'Lightning Start', p:a[0], why:'great start' });
+    return out.slice(0, 4);
+  }
+  // emoji reactions from phones: float up from a corner and fade, like Kahoot
+  function react(m){
+    const host = $('#stage') || document.body, p = player(m.pid);
+    const el = document.createElement('div'); el.className = 'reactfly';
+    const left = Math.random() < .5;
+    el.style.left = left ? (2 + Math.random() * 14) + '%' : 'auto'; el.style.right = left ? 'auto' : (2 + Math.random() * 14) + '%';
+    el.style.setProperty('--dx', ((Math.random() - .5) * 8).toFixed(1) + 'vw');
+    el.innerHTML = `<span>${esc(m.e)}</span>${p ? `<small style="background:${p.color};color:${Board.contrast(p.color)}">${esc(p.name)}</small>` : ''}`;
+    host.appendChild(el); setTimeout(() => el.remove(), 3600);
+  }
+  // big countdown with ticking in the last 10 seconds of a human's turn
+  let lastTick = -1;
+  function countdown(){
+    const st = lastState, stage = $('#stage'); if(!stage) return;
+    let el = $('#cdown');
+    const left = st && st.deadline && st.race && st.race.phase !== 'done' ? Math.ceil((st.deadline - (st.now + (Date.now() - recvAt))) / 1000) : null;
+    if(left == null || left > 15 || left < 0 || busy){ if(el) el.remove(); lastTick = -1; return; }
+    if(!el){ el = document.createElement('div'); el.id = 'cdown'; el.className = 'cdown'; stage.appendChild(el); }
+    el.classList.toggle('hot', left <= 5);
+    el.innerHTML = `<b>${left}</b><span>${left <= 5 ? 'HURRY!' : 'seconds'}</span>`;
+    if(left <= 10 && left !== lastTick){ lastTick = left; Sound.tick(left <= 3 ? 1320 : 880); }
+  }
+  setInterval(countdown, 250);
 
   /* ---------- 3D car for the lobby */
   function Car3D(host){
@@ -1187,7 +1373,7 @@ const TV = (() => {
     return { colors(c){ cols = c.length ? c : ['#ffd23a']; } };
   }
 
-  return { boot, render };
+  return { boot, render, react };
 })();
 
 /* ------------------------------------------------------------------ start */

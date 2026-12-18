@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine, radio
 
 GAME_NAME = "Formula D"
-VERSION = "Beta 2.1"
+VERSION = "Beta 2.2"
 GAME_PORT = 8767
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 
@@ -25,7 +25,7 @@ DATA = os.path.join(HERE, "data")
 os.makedirs(DATA, exist_ok=True)
 STARTED = time.time()
 FAST = os.environ.get("FD_FAST") == "1"      # tests: bots move instantly
-INTRO_SECONDS = 0 if FAST else int(os.environ.get("FD_INTRO", "46"))            # qualifying results (30 s) + track fly-over, then lights out
+INTRO_SECONDS = 0 if FAST else int(os.environ.get("FD_INTRO", "19"))            # qualifying results (5 s) + track fly-over (14 s), then lights out
 TRACK = engine.Track()
 
 
@@ -99,8 +99,11 @@ def new_code():
             return c
 
 
+REACTIONS = ["🔥", "😂", "😱", "👏", "😭", "😡", "🏎️", "💨", "👀", "🙏", "💀", "🎉"]
+
+
 def clean_settings(s, old=None):
-    o = dict(old or dict(mode="beginner", laps=1, pits=0, timer=30, teams=False, buildCar=False, longRepair=True, drs=False, radio=True, radioPerLap=3))
+    o = dict(old or dict(mode="beginner", laps=1, pits=0, timer=45, teams=False, buildCar=False, longRepair=True, drs=False, radio=True, radioPerLap=3))
     s = s if isinstance(s, dict) else {}
     if s.get("mode") in ("beginner", "advanced"):
         o["mode"] = s["mode"]
@@ -137,6 +140,8 @@ class Room:
         self.history = []
         self.photos = {}
         self.team_chat = {}         # team -> [messages] (private between teammates)
+        self.react_last = {}
+        self.ev_at = time.time()
         self.team_last = {}
         self.created = now()
         self.touched = now()
@@ -245,7 +250,7 @@ class Room:
         r = self.race
         st = dict(code=self.code, version=VERSION, settings=self.settings, players=self.public_players(),
                   teams=self.teams, deadline=int(self.deadline * 1000) if self.deadline else None, now=now(),
-                  canUndo=bool(self.history),
+                  canUndo=bool(self.history), tvSeen=self.tv_seen, tvWatching=self.tv_watching(),
                   introStart=int(self.intro_start * 1000) if getattr(self, "intro_until", None) else None,
                   introUntil=int(self.intro_until * 1000) if getattr(self, "intro_until", None) else None)
         if r:
@@ -345,6 +350,8 @@ def name_ok(n):
 
 async def handle(ws, me, m, ip):
     t = m.get("t")
+    if t == "ping":
+        return await send(ws, t="pong")
     if t == "create":
         if not rate_ok(ip + "|create", 6):
             return await send(ws, t="error", msg="Too many rooms made. Try again in a minute.")
@@ -372,9 +379,18 @@ async def handle(ws, me, m, ip):
     if t == "tvdone":
         if me.get("role") == "tv" and me.get("room") == code:
             try:
-                room.tv_seen = max(room.tv_seen, int(m.get("ev") or 0))
+                seen = max(room.tv_seen, int(m.get("ev") or 0))
             except (TypeError, ValueError):
-                pass
+                return
+            if seen != room.tv_seen:
+                room.tv_seen = seen
+                # tiny message so phones know what the TV has shown (dice reveal, the car before you finished driving)
+                for w, info in list(room.socks.items()):
+                    if info.get("role") == "player":
+                        try:
+                            await send(w, t="tv", seen=seen)
+                        except Exception:
+                            pass
         return
 
     if t == "watch":
@@ -592,6 +608,33 @@ async def race_action(room, pid, m, ws=None):
         return await radio_call(room, pid, m, ws)
     if t == "team":
         return await team_msg(room, pid, m)
+    if t == "react":
+        e = str(m.get("e") or "")
+        if e not in REACTIONS:
+            return
+        last = room.react_last.get(pid, 0)
+        if time.time() - last < 1.0:
+            return
+        room.react_last[pid] = time.time()
+        for w, info in list(room.socks.items()):
+            if info.get("role") == "tv":
+                try:
+                    await send(w, t="react", e=e, pid=pid)
+                except Exception:
+                    pass
+        return
+    if t == "steps":
+        c = r.current()
+        if not c or c.pid != pid or r.phase not in ("move", "slip"):
+            return
+        path = [str(x) for x in (m.get("path") or [])][:40]
+        o = r.route_option(c, path) if len(path) > 1 else None
+        info = None
+        if o:
+            info = {k: o[k] for k in ("to", "steps", "brake", "penalty", "elim", "debris", "spin", "finish", "collide")}
+            info["over"] = [[r.t.corners[k]["name"], n] for k, n in o["over"]]
+            info["slipNext"] = r._slip_possible(c, o["to"]) if o["to"] != "PIT" and not o["finish"] else False
+        return await send(ws, t="steps", path=path, next=r.route_next(c, path), opt=info, roll=r.pending.get("roll"))
     ent = str(m.get("entropy", ""))[:200]
     before = r.ev_id
     if r.phase == "grid" and t == "roll":
@@ -608,6 +651,8 @@ async def race_action(room, pid, m, ws=None):
             r.set_drs(pid, m.get("on"))
             return await room.broadcast()
         if t == "roll":
+            if r.phase == "gear" and not room.tv_caught_up() and time.time() - room.ev_at < 25:
+                return await send(ws, t="error", msg="Wait for the TV to finish the last move.", code="tvbusy")
             room.snapshot()
             if r.phase == "start":
                 r.start_roll(pid, ent)
@@ -616,15 +661,17 @@ async def race_action(room, pid, m, ws=None):
                 r.roll(pid, ent, int(g) if isinstance(g, int) else None)
         elif t == "move":
             room.snapshot()
-            if not r.choose(pid, str(m.get("to"))):
+            ok = r.choose_path(pid, m["path"]) if isinstance(m.get("path"), list) else r.choose(pid, str(m.get("to")))
+            if not ok:
                 room.history.pop()
-                return
+                return await send(ws, t="error", msg="That route isn't allowed. Try again.")
     if r.ev_id != before:
         after_change(room)
         await room.broadcast()
 
 
 def after_change(room):
+    room.ev_at = time.time()
     room.arm_timer()
     if room.race and room.race.phase == "done":
         room.record_result()

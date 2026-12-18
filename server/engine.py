@@ -207,20 +207,19 @@ class Race:
         return max(0, 3 - max(0, c.wp_start.get("body", 3) - c.wp.get("body", 3)))
 
     def drs_check(self, c):
-        """at the start of a turn: detection in the tunnel zone, and whether DRS can be used this move"""
+        """DRS (LJ's house rule): start your move inside a DRS zone with any car ahead of you in the race
+        (so not the leader) and DRS is yours for that move. Every zone checks again on its own."""
+        c.drs_ok = False
         if not self.drs_on or c.in_box or not c.space:
             return False
         z = self.t.drs_zone(c.space)
-        ahead = self.car_ahead(c)
-        if z is not None and self.t.drs[z].get("detection") and ahead and ahead.status == "racing" \
-                and ahead.space and self.t.drs_zone(ahead.space) == z and not c.drs_ok:
-            c.drs_ok = True
-            self.ev("drs_detect", pid=c.pid, ahead=ahead.pid)
-        if z is None or not c.drs_ok or ahead is None:      # the race leader never gets DRS
+        if z is None or self.car_ahead(c) is None:
             return False
         if self.t.drs[z].get("fromLap", 1) > 1 and c.crossings < 1:
-            return False        # start straight: not off the grid (the zone straddles the line, so lap 1's run to the line counts)
-        return self.drs_bonus(c) > 0
+            return False        # start straight: not off the grid
+        ok = self.drs_bonus(c) > 0
+        c.drs_ok = ok
+        return ok
 
     def set_drs(self, pid, on):
         c = self.current()
@@ -499,6 +498,109 @@ class Race:
                 break
         return reach, pit_res
 
+    # ------------------------------------------------------------------ tap-your-own-route
+    def _route_start(self, c):
+        return self.t.boxes[c.box]["space"] if c.in_box else c.space
+
+    def route_walk(self, c, path):
+        """replay a hand-built route with exactly the rules explore() uses.
+        Returns (ok, state) where state says what the next step may be."""
+        occ = self.occupied(exclude=c.pid)
+        if not path or path[0] != self._route_start(c):
+            return False, None
+        great = bool(self.pending.get("great_start"))
+        pit_ok = (not great) and self.phase == "move" and self.pit_ok(c) and not c.in_box and not self.t.sp[path[0]].get("pit")
+        ch, left, ot, pit = 0, 0, False, False
+        for i in range(1, len(path)):
+            a, b = path[i - 1], path[i]
+            if pit or b not in self.t.sp or a not in self.t.sp:
+                return False, None
+            S, T = self.t.sp[a], self.t.sp[b]
+            if b not in S["next"] or b in occ:
+                return False, None
+            diag = T["lane"] != S["lane"]
+            if T.get("pit") and not S.get("pit"):
+                if not pit_ok:
+                    return False, None
+                pit = True
+                continue
+            if S["corner"] is not None and T["corner"] != S["corner"] and diag:
+                return False, None
+            if diag and S["corner"] is None and T["corner"] is None:
+                if S["next"][0] in occ:
+                    ot = True
+                ch += 1
+                if ch > 2:
+                    return False, None
+                left |= 1 << (S["lane"] + 1)
+                if (left >> (T["lane"] + 1)) & 1 and not ot:
+                    return False, None
+        return True, dict(ch=ch, left=left, ot=ot, pit=pit, pit_ok=pit_ok, occ=occ)
+
+    def route_next(self, c, path):
+        """the spaces the next tap may go to"""
+        if self.phase not in ("move", "slip"):
+            return []
+        N = self.pending.get("roll", 0)
+        ok, st = self.route_walk(c, path)
+        if not ok or st["pit"] or len(path) - 1 >= N:
+            return []
+        if self.eval_path(c, path)["finish_at"] is not None:
+            return []
+        out = []
+        for n in self.t.sp[path[-1]]["next"]:
+            ok2, _ = self.route_walk(c, path + [n])
+            if ok2:
+                out.append(n)
+        return out
+
+    def route_option(self, c, path):
+        """the option a finished hand-built route makes (same shape as _present_moves), or None if not allowed"""
+        ok, st = self.route_walk(c, path)
+        if not ok:
+            return None
+        N = self.pending.get("roll", 0)
+        steps = len(path) - 1
+        if steps > N:
+            return None
+        slip = self.phase == "slip"
+        if slip and steps == 0:
+            return None
+        opts = self.pending.get("options") or []
+        full = any(o["steps"] == N and o["to"] != "PIT" for o in opts)
+        if st["pit"]:
+            ev = self.eval_path(c, path)
+            return dict(to="PIT", steps=steps, path=path, brake={}, penalty=ev["penalty"], elim=ev["elim"],
+                        debris=ev["debris"], spin=False, over=ev["over"], corner_entry=False, finish=False)
+        if self.pending.get("great_start") and steps != N and full:
+            return None
+        ev = self.eval_path(c, path)
+        rem = N - steps
+        if ev["finish_at"] is not None:
+            rem = 0
+        cost = self.brake_cost(c, rem)
+        if rem and full and not slip and (cost is None or not self._affordable(c, cost)):
+            return None
+        elim = ev["elim"]
+        if rem and (cost is None or not self._affordable(c, cost)):
+            elim = True
+        if not self.adv and not elim and (cost or {}).get("all", 0) + ev["penalty"] >= c.wp["all"]:
+            elim = True
+        return dict(to=path[-1], steps=steps, path=path, brake=cost or {}, penalty=ev["penalty"], elim=elim,
+                    debris=ev["debris"], spin=ev["spin"], over=ev["over"], corner_entry=self._enters_corner(path),
+                    finish=ev["finish_at"] is not None, collide=self._collision_count(c, path[-1], path))
+
+    def choose_path(self, pid, path):
+        c = self.current()
+        if not c or c.pid != pid or self.phase not in ("move", "slip") or not isinstance(path, list):
+            return False
+        path = [str(x) for x in path[:40]]
+        o = self.route_option(c, path)
+        if not o:
+            return False
+        self._apply_move(c, o, slip=self.phase == "slip")
+        return True
+
     def _path_score(self, c, path):
         r = self.eval_path(c, path)
         return (1 if r["elim"] else 0, r["penalty"], r["debris"])
@@ -660,6 +762,7 @@ class Race:
             path = path[:ev["finish_at"] + 1]
         was_box = c.in_box
         c.in_box = False
+        c.spun = False                  # a spun car turns back round when it drives off
         if was_box:
             c.space = path[0]
         self.ev("move", pid=c.pid, path=path, steps=len(path) - 1, roll=N, to=o["to"], slip=slip)
@@ -680,8 +783,7 @@ class Race:
                     return self._next_turn()
         # laps
         c.crossings += ev["crossings"]
-        if c.drs_ok and any(self.t.sp[s]["corner"] == 0 for s in path[1:]):
-            c.drs_ok = False            # DRS lasts for the tunnel zone and the start straight that follows
+        c.drs_ok = False
         # slipstream into a corner costs a brake WP
         if slip and self._enters_corner(path) and self.adv:
             if self.lose(c, "brakes", 1, "slip into corner"):

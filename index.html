@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0f1115">
 <title>Formula D · SCODE</title>
 <link rel="icon" href="assets/sc-logo.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=b2.1">
+<link rel="stylesheet" href="css/app.css?v=b2.2">
 </head>
 <body>
 <div id="scode-splash"><img src="assets/sc-logo.webp" alt="SCODE"><span>SCODE</span></div>
@@ -16,7 +16,7 @@
 <!-- HOME -->
 <section id="home" class="screen scroll" hidden>
   <div class="wrap stack">
-    <div class="hero"><span class="tag pill yel" id="verPill">Beta 2.1</span></div>
+    <div class="hero"><span class="tag pill yel" id="verPill">Beta 2.2</span></div>
     <div>
       <h1>Formula D</h1>
       <p class="muted">The racing board game, on your TV. Everyone drives from their own phone.</p>
@@ -33,7 +33,16 @@
       <button class="btn" id="hostBtn">Host a race</button>
     </div>
     <div class="row small"><span class="pill" id="serverPill">Connecting…</span><button class="btn ghost sm" id="homeRules">Learn the rules</button></div>
-    <details class="card small"><summary><b>What's new in Beta 2.1</b></summary><ul style="padding-left:18px;margin-top:8px;display:grid;gap:4px;color:var(--ink2)">
+    <details class="card small"><summary><b>What's new in Beta 2.2</b></summary><ul style="padding-left:18px;margin-top:8px;display:grid;gap:4px;color:var(--ink2)">
+      <li><b>2.2:</b> Tap your own route, space by space. Every legal move is allowed, including the pits.</li>
+      <li><b>2.2:</b> Your car's wear points are right on the Drive screen.</li>
+      <li><b>2.2:</b> LOOK AT THE TV: your roll is revealed on the big screen first.</li>
+      <li><b>2.2:</b> New DRS rule: anyone ahead of you in a DRS zone = DRS.</li>
+      <li><b>2.2:</b> 3D replays for overtakes, spins, crashes and the win; emoji reactions; turn countdown; race awards.</li>
+      <li><b>2.2:</b> Fixed: spun cars staying backwards, and the page zooming by accident.</li>
+      <li><b>2.2:</b> Ready for big family races: tested with 10 drivers.</li>
+      <li><b>2.2:</b> Phones reconnect by themselves after the screen locks.</li>
+      <li><b>2.2:</b> Faster rounds with lots of drivers: 3D replays for the big moments, quick banners for the rest.</li>
       <li><b>2.1:</b> New bright look.</li>
       <li><b>2.1:</b> 3D overtake replays on the TV.</li>
       <li><b>2.1:</b> Team chat: message your teammate privately in team races.</li>
@@ -69,7 +78,7 @@
 <script>
 /* ============================== SCODE PLUMBING ============================== */
 const GAME_NAME = 'Formula D';
-const GAME_VERSION = 'Beta 2.1';
+const GAME_VERSION = 'Beta 2.2';
 const GITHUB_REPO = 'DriftLineGame/FormulaD';
 const STORAGE_PREFIX = 'formulad_';
 
@@ -132,9 +141,9 @@ setTimeout(() => document.getElementById('scode-splash').classList.add('gone'), 
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
-<script src="js/board.js?v=b2.1"></script>
-<script src="js/rules.js?v=b2.1"></script>
-<script src="js/fx.js?v=b2.1"></script>
-<script src="js/app.js?v=b2.1"></script>
+<script src="js/board.js?v=b2.2"></script>
+<script src="js/rules.js?v=b2.2"></script>
+<script src="js/fx.js?v=b2.2"></script>
+<script src="js/app.js?v=b2.2"></script>
 </body>
 </html>

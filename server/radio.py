@@ -192,10 +192,10 @@ def answer(race, pid, q):
         if not race.car_ahead(c):
             return ["You're leading, so no DRS for you."]
         z = t.drs_zone(space) if space else None
-        if c.drs_ok:
-            lines = [f"DRS is armed: +{race.drs_bonus(c)} spaces when your move starts in a DRS zone (tunnel straight, then the start straight)."]
+        if z is not None and race.drs_check(c):
+            lines = [f"DRS is available right now: flip the switch for +{race.drs_bonus(c)} spaces."]
         else:
-            lines = ["DRS not armed. Start a turn in the tunnel DRS zone with the car ahead of you also in it."]
+            lines = [f"Start your move inside a DRS zone (tunnel straight or start straight) with anyone ahead of you, and you get +{race.drs_bonus(c)} spaces."]
         if c.wp_start.get("body", 3) > c.wp.get("body", 3):
             lines.append(f"Body damage costs you {c.wp_start['body'] - c.wp['body']} of the 3 DRS spaces.")
         if z is not None:
