@@ -5,7 +5,7 @@ from aiohttp import web, WSMsgType
 import prompts as P
 import prompts2 as P2
 
-VERSION = "1.2"
+VERSION = "1.3"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -700,6 +700,10 @@ async def handle(ws, me, m, ip):
         if not p or not secrets.compare_digest(str(m.get("key", "")), p["key"]):
             return await send(ws, t="error", msg="Couldn't rejoin. Join again with the code.", code="norejoin")
         p["online"] = True
+        p.pop("off_since", None)
+        if p.get("auto"):                       # was standing in as a bot while they were away
+            p["bot"] = False
+            p["auto"] = False
         me.update(room=code, role="player", pid=p["pid"])
         room.socks[ws] = dict(role="player", pid=p["pid"])
         await send(ws, t="joined", code=code, pid=p["pid"], key=p["key"])
@@ -862,8 +866,37 @@ async def ws_handler(request):
             pid = me.get("pid")
             if pid in room.players and not any(v.get("pid") == pid for v in room.socks.values()):
                 room.players[pid]["online"] = False
+                room.players[pid]["off_since"] = time.time()
                 await broadcast(room)
     return ws
+
+
+BOT_AFTER = 25        # seconds offline mid-game before a bot plays for them
+KICK_AFTER = 90       # seconds offline between games before they're removed (only if 3+ players stay)
+
+
+def dropouts(room, t):
+    """Players whose phone dropped: a bot stands in during a game; between games they're removed if enough players remain."""
+    changed = False
+    between = room.phase in ("lobby", "menu", "podium", "scores")
+    for pid in list(room.order):
+        p = room.players.get(pid)
+        if not p or p["online"] or "off_since" not in p:
+            continue
+        gone = t - p["off_since"]
+        if not between and not p["bot"] and gone > BOT_AFTER:
+            p["bot"] = True
+            p["auto"] = True
+            log(f"Room {room.code}: {p['name']} dropped, a bot is playing for them")
+            changed = True
+        elif between and gone > (BOT_AFTER if p.get("auto") else KICK_AFTER) and len(room.active()) > 3:
+            room.players.pop(pid, None)
+            room.order = [x for x in room.order if x != pid]
+            log(f"Room {room.code}: removed {p['name']} (disconnected)")
+            changed = True
+    if changed and not between and room.inputs_done() and room.wait_from is None:
+        room.wait_from = t
+    return changed
 
 
 async def ticker():
@@ -875,6 +908,8 @@ async def ticker():
                 if t - room.touched > 5 * 3600:
                     ROOMS.pop(code, None)
                     continue
+                if dropouts(room, t):
+                    await broadcast(room)
                 go = (room.deadline and t >= room.deadline) or (room.wait_from and t - room.wait_from > (0.2 if FAST else 1.2))
                 if go:
                     room.advance()
