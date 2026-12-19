@@ -1,10 +1,11 @@
-"""SCODE Party: TV + phones party games (Most Likely To, Quip Clash, Imposter).
+"""SCODE Party: TV + phones party games (Wavelength, Fake Facts, Quip Clash, Imposter, Most Likely To).
 aiohttp websocket server on 127.0.0.1:8768, reached through a Cloudflare quick tunnel (see run.py)."""
 import asyncio, json, os, random, re, secrets, string, time
 from aiohttp import web, WSMsgType
 import prompts as P
+import prompts2 as P2
 
-VERSION = "1.0"
+VERSION = "1.1"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -60,7 +61,7 @@ class Room:
         self.g = {}                # game state
         self.deadline = None
         self.wait_from = None      # when every input is in, move on a moment later
-        self.used = {"mlt": set(), "quip": set(), "final": set(), "imp": set()}
+        self.used = {"mlt": set(), "quip": set(), "final": set(), "imp": set(), "wave": set(), "fib": set()}
         self.played = []
         self.touched = time.time()
 
@@ -116,6 +117,14 @@ class Room:
             self.g["rounds"] = 2
         elif game == "imp":
             self.g["rounds"] = 4
+        elif game == "wave":
+            order = self.active()
+            random.shuffle(order)
+            order.sort(key=lambda x: self.players[x]["bot"])          # humans are the psychic first
+            self.g["psychics"] = order
+            self.g["rounds"] = max(5, min(len(order), 8))
+        elif game == "fib":
+            self.g["rounds"] = 6
         self.set_phase("intro", 9)
 
     def next_round(self):
@@ -369,6 +378,115 @@ class Room:
     def after_imp_gr(self):
         self.next_round()
 
+    # ================================================================ Wavelength
+    def wave_round(self):
+        g = self.g
+        left, right = self.pick(P2.WAVE, "wave")[0]
+        g.update(left=left, right=right, target=random.randint(6, 94), psychic=g["psychics"][(g["round"] - 1) % len(g["psychics"])],
+                 clue=None, guesses={}, pts=None)
+        self.set_phase("wave_clue", 75)
+
+    def wave_inputs_done(self):
+        g = self.g
+        if self.phase == "wave_clue":
+            return bool(g["clue"])
+        if self.phase == "wave_guess":
+            return all(p in g["guesses"] for p in self.humans() if p != g["psychic"])
+        return False
+
+    def after_wave_clue(self):
+        g = self.g
+        if not g["clue"]:
+            g["clue"] = random.choice(P2.WAVE_BOT_CLUES) if self.players.get(g["psychic"], {}).get("bot") else "(no clue… good luck!)"
+        self.set_phase("wave_guess", 40)
+
+    def after_wave_guess(self):
+        g = self.g
+        for pid in self.active():
+            if self.players[pid]["bot"] and pid != g["psychic"] and pid not in g["guesses"]:
+                g["guesses"][pid] = max(0, min(100, g["target"] + random.randint(-30, 30)))
+        pts = {}
+        for pid, v in g["guesses"].items():
+            d = abs(v - g["target"])
+            pts[pid] = 200 if d <= 3 else 120 if d <= 9 else 60 if d <= 16 else 0
+            self.award(pid, pts[pid])
+        ps = round(sum(pts.values()) / len(pts) / 10) * 10 if pts else 0
+        bulls = sum(1 for v in pts.values() if v == 200)
+        if pts and bulls == len(pts) and len(pts) >= 2:
+            ps += 200
+        self.award(g["psychic"], ps)
+        g["pts"] = pts
+        g["ppts"] = ps
+        n = len(g["guesses"])
+        self.set_phase("wave_r", 9 + min(n, 11) * 0.7)
+
+    def after_wave_r(self):
+        self.next_round()
+
+    # ================================================================ Fake Facts
+    @staticmethod
+    def norm(s):
+        s = re.sub(r"[^a-z0-9 ]", "", str(s).lower()).strip()
+        s = re.sub(r"^(a|an|the) ", "", s)
+        return s.replace(" ", "")
+
+    def fib_round(self):
+        g = self.g
+        fact, truth = self.pick(P2.FIB, "fib")[0]
+        g.update(fact=fact, truth=truth, lies={}, votes={}, opts=None, res=None, mult=2 if g["round"] == g["rounds"] else 1)
+        self.set_phase("fib_w", 50)
+
+    def fib_inputs_done(self):
+        g = self.g
+        if self.phase == "fib_w":
+            return all(p in g["lies"] for p in self.humans())
+        if self.phase == "fib_v":
+            return all(p in g["votes"] for p in self.humans())
+        return False
+
+    def after_fib_w(self):
+        g = self.g
+        bl = [x for x in P2.FIB_BOT_LIES if self.norm(x) != self.norm(g["truth"])]
+        random.shuffle(bl)
+        for pid in self.active():
+            if self.players[pid]["bot"] and pid not in g["lies"]:
+                g["lies"][pid] = bl.pop()
+        opts = {}                                            # normalised text -> option
+        for pid, text in g["lies"].items():
+            k = self.norm(text)
+            if k not in opts:
+                opts[k] = dict(text=text, authors=[], truth=False)
+            opts[k]["authors"].append(pid)
+        opts["__truth__"] = dict(text=g["truth"], authors=[], truth=True)
+        o = list(opts.values())
+        random.shuffle(o)
+        for i, x in enumerate(o):
+            x["i"] = i
+        g["opts"] = o
+        self.set_phase("fib_v", 30)
+
+    def after_fib_v(self):
+        g = self.g
+        for pid in self.active():
+            if self.players[pid]["bot"] and pid not in g["votes"]:
+                ok = [x["i"] for x in g["opts"] if pid not in x["authors"]]
+                g["votes"][pid] = random.choice(ok)
+        m = g["mult"]
+        for x in g["opts"]:
+            x["pickers"] = [v for v, i in g["votes"].items() if i == x["i"]]
+            if x["truth"]:
+                for v in x["pickers"]:
+                    self.award(v, 200 * m)
+            else:
+                for a in x["authors"]:
+                    self.award(a, 100 * m * len([v for v in x["pickers"] if v != a]))
+        lies = sorted([x for x in g["opts"] if not x["truth"] and x["pickers"]], key=lambda x: len(x["pickers"]))
+        g["reveal"] = [x["i"] for x in lies] + [next(x["i"] for x in g["opts"] if x["truth"])]
+        self.set_phase("fib_r", 3 + 3.2 * (len(g["reveal"]) - 1) + 6)
+
+    def after_fib_r(self):
+        self.next_round()
+
     # ================================================================ state for screens
     def inputs_done(self):
         if self.game == "mlt" and self.phase == "mlt_q":
@@ -377,6 +495,10 @@ class Room:
             return self.quip_inputs_done()
         if self.game == "imp":
             return self.imp_inputs_done()
+        if self.game == "wave":
+            return self.wave_inputs_done()
+        if self.game == "fib":
+            return self.fib_inputs_done()
         return False
 
     def pub_players(self):
@@ -428,6 +550,22 @@ class Room:
                 i["guess"] = g.get("guess")
                 i["guess_ok"] = g.get("guess_ok")
             st["imp"] = i
+        if self.game == "wave" and ph.startswith("wave_"):
+            w = dict(left=g["left"], right=g["right"], psychic=g["psychic"], clue=g["clue"] if ph != "wave_clue" else None,
+                     guessed=sorted(g["guesses"]), round=g["round"])
+            if ph == "wave_r":
+                w.update(target=g["target"], guesses=g["guesses"], pts=g["pts"], ppts=g["ppts"])
+            st["wave"] = w
+        if self.game == "fib" and ph.startswith("fib_"):
+            f = dict(fact=g["fact"], mult=g["mult"], done=sorted(g["lies"]))
+            if ph in ("fib_v", "fib_r"):
+                f["opts"] = [dict(i=x["i"], text=x["text"]) for x in g["opts"]]
+                f["voted"] = sorted(g["votes"])
+            if ph == "fib_r":
+                f["opts"] = [dict(i=x["i"], text=x["text"], truth=x["truth"], authors=x["authors"], pickers=x["pickers"]) for x in g["opts"]]
+                f["reveal"] = g["reveal"]
+                f["truth"] = g["truth"]
+            st["fib"] = f
         return st
 
     def private(self, pid):
@@ -465,6 +603,17 @@ class Room:
             you["voted"] = g["votes"].get(pid)
             if ph == "imp_guess":
                 you["guessing"] = pid in g.get("caught", []) and g.get("guess") is None
+        if self.game == "wave" and ph in ("wave_clue", "wave_guess"):
+            you["psychic"] = pid == g["psychic"]
+            if you["psychic"]:
+                you["target"] = g["target"]
+                you["clue"] = g["clue"]
+            you["guess"] = g["guesses"].get(pid)
+        if self.game == "fib" and ph in ("fib_w", "fib_v"):
+            you["lie"] = g["lies"].get(pid)
+            if ph == "fib_v":
+                you["mine"] = [x["i"] for x in g["opts"] if pid in x["authors"]]
+                you["voted"] = g["votes"].get(pid)
         return you
 
 
@@ -543,7 +692,7 @@ async def handle(ws, me, m, ip):
     g, ph = room.g, room.phase
 
     if is_host:
-        if t == "start" and m.get("game") in ("mlt", "quip", "imp") and ph in ("lobby", "menu", "scores"):
+        if t == "start" and m.get("game") in ("mlt", "quip", "imp", "wave", "fib") and ph in ("lobby", "menu", "scores"):
             need = 3
             if len(room.active()) < need:
                 return await send(ws, t="error", msg=f"You need at least {need} players.")
@@ -629,6 +778,26 @@ async def handle(ws, me, m, ip):
     elif ph == "imp_guess" and t == "guess" and pid in g.get("caught", []) and g.get("guess") is None and m.get("word") in g["options"]:
         g["guess"] = dict(pid=pid, word=m["word"])
         changed = True
+    elif ph == "wave_clue" and t == "clue" and pid == g["psychic"] and not g["clue"]:
+        text = clean_text(m.get("text"), 40)
+        if text:
+            g["clue"] = text
+            changed = True
+    elif ph == "wave_guess" and t == "dial" and pid != g["psychic"] and isinstance(m.get("v"), (int, float)):
+        g["guesses"][pid] = max(0, min(100, round(float(m["v"]), 1)))
+        changed = True
+    elif ph == "fib_w" and t == "lie":
+        text = clean_text(m.get("text"), 40)
+        if text:
+            if room.norm(text) == room.norm(g["truth"]):
+                return await send(ws, t="error", msg="Whoa, that's actually the TRUE answer! Write a lie instead. 🤫", code="truth")
+            g["lies"][pid] = text
+            changed = True
+    elif ph == "fib_v" and t == "vote" and isinstance(m.get("i"), int):
+        o = next((x for x in g["opts"] if x["i"] == m["i"]), None)
+        if o and pid not in o["authors"]:
+            g["votes"][pid] = m["i"]
+            changed = True
     if changed:
         if room.inputs_done() and room.wait_from is None:
             room.wait_from = time.time()

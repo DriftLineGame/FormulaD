@@ -5,6 +5,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&
 const store = { get(k, d){ try{ const v = localStorage.getItem('party:' + k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('party:' + k, JSON.stringify(v)); }catch(e){} }, del(k){ try{ localStorage.removeItem('party:' + k); }catch(e){} } };
 const GAMES = {
+  wave:{ name:'Wavelength', icon:'📡', color:'#00b4d8', blurb:'Read the Psychic\'s mind. Spin the dial to the secret spot.',
+    rules:['Each round one player is the Psychic. Only they see where the secret target sits on the dial.', 'The Psychic types ONE clue that fits that spot between the two ends.', 'Everyone else spins the dial on their phone. Closer means more points, and the Psychic scores when you\'re close!'] },
+  fib:{ name:'Fake Facts', icon:'🤥', color:'#ff7a1a', blurb:'Bluff your friends with fake answers. Find the truth.',
+    rules:['A weird TRUE fact appears with a blank.', 'Write a fake answer that sounds real enough to fool everyone.', 'Find the truth (+200). Every person fooled by your lie gives you +100. The last round is double!'] },
   mlt:{ name:'Most Likely To', icon:'👉', color:'#ff5a5f', blurb:'Vote for who fits best. Guess with the crowd to score.',
     rules:['A question pops up: “Who\'s most likely to…?”', 'Vote for a player on your phone (yes, you can vote for yourself).', 'Pick the crowd\'s choice to score. Watch for EXPOSED rounds!'] },
   quip:{ name:'Quip Clash', icon:'⚡', color:'#ffb000', blurb:'Funny answers go head to head. Everyone votes.',
@@ -61,6 +65,36 @@ const P = pid => S && S.players.find(p => p.pid === pid);
 const left = () => S && S.deadline ? Math.max(0, Math.ceil((S.deadline - (Date.now() + clockOff)) / 1000)) : null;
 const av = (p, cls = '') => p ? `<span class="av ${cls}" style="--c:${p.color}">${p.avatar}</span>` : '';
 
+/* ------------------------------------------------------------------ the Wavelength dial */
+const Dial = (() => {
+  const R = 100, pt = (v, r = R) => { const a = Math.PI * (1 - v / 100); return [(r * Math.cos(a)).toFixed(2), (-r * Math.sin(a)).toFixed(2)]; };
+  const wedge = (a, b, r = R) => { a = Math.max(0, a); b = Math.min(100, b); const [x1, y1] = pt(a, r), [x2, y2] = pt(b, r); return `M0,0 L${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2} Z`; };
+  function zones(t){
+    return `<g class="zones"><path d="${wedge(t - 16, t + 16)}" class="z60"/><path d="${wedge(t - 9, t + 9)}" class="z120"/><path d="${wedge(t - 3, t + 3)}" class="z200"/>
+      ${[[-12.5, '60'], [-6, '120'], [0, '200'], [6, '120'], [12.5, '60']].map(([o, n]) => { const v = t + o; if(v < 1 || v > 99) return ''; const [x, y] = pt(v, 80); return `<text x="${x}" y="${y}" class="zn">${n}</text>`; }).join('')}</g>`;
+  }
+  function needle(v, color, cls = '', label = ''){
+    return `<g class="needle ${cls}" style="--rot:${((v - 50) * 1.8).toFixed(1)}deg;--c:${color}"><line x1="0" y1="0" x2="0" y2="-94"/><circle cx="0" cy="-94" r="5"/>${label ? `<text x="0" y="-104">${label}</text>` : ''}</g>`;
+  }
+  // opts: {target, cover, needles:[{v,color,label,cls}], ticks}
+  function svg(o){
+    const ticks = Array.from({ length: 21 }, (_, i) => { const [x1, y1] = pt(i * 5, 100), [x2, y2] = pt(i * 5, i % 5 ? 95 : 90); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }).join('');
+    return `<svg class="dial" viewBox="-112 -118 224 128"><defs><clipPath id="top${o.id || ''}"><rect x="-120" y="-120" width="240" height="120"/></clipPath>
+      <linearGradient id="dg${o.id || ''}" x1="0" x2="1"><stop offset="0" stop-color="#4fc3f7"/><stop offset=".5" stop-color="#fff8e7"/><stop offset="1" stop-color="#ff8a65"/></linearGradient></defs>
+      <path d="${wedge(0, 100, 106)}" class="rim"/><path d="${wedge(0, 100)}" fill="url(#dg${o.id || ''})" class="face"/>
+      ${o.target != null ? zones(o.target) : ''}<g class="ticks">${ticks}</g>
+      ${o.cover ? `<g clip-path="url(#top${o.id || ''})"><g class="cover ${o.cover === 'open' ? 'open' : ''}"><path d="${wedge(0, 100, 101)}"/><text x="0" y="-40">?</text></g></g>` : ''}
+      ${(o.needles || []).map(n => needle(n.v, n.color, n.cls, n.label)).join('')}<circle r="9" class="hub"/></svg>`;
+  }
+  function valueAt(svgEl, e){
+    const r = svgEl.getBoundingClientRect(), vb = svgEl.viewBox.baseVal;
+    const x = (e.clientX - r.left) / r.width * vb.width + vb.x, y = (e.clientY - r.top) / r.height * vb.height + vb.y;
+    let a = Math.atan2(-y, x); if(a < 0) a = x < 0 ? Math.PI : 0;
+    return Math.max(0, Math.min(100, (1 - a / Math.PI) * 100));
+  }
+  return { svg, valueAt };
+})();
+
 /* ------------------------------------------------------------------ sound */
 const Snd = (() => {
   let on = false, ctx = null; const a = {};
@@ -96,7 +130,8 @@ setInterval(() => { if(role === 'tv') TV.tick(); else if(role === 'phone') Phone
 
 /* ================================================================== TV */
 const TV = (() => {
-  let shown = '', lastT = -1, revealT = 0;
+  let shown = '', lastT = -1, revealT = 0, timers = [];
+  const later = (ms, fn) => timers.push(setTimeout(fn, ms));
   function build(){
     document.body.className = 'tv';
     $('#app').innerHTML = `<div class="tvbg"><i></i><i></i><i></i></div><div id="stage" class="stage"></div>
@@ -121,7 +156,7 @@ const TV = (() => {
     host();
     const key = S.phase + '|' + (S.round || '') + '|' + (S.quip ? S.quip.idx : '') + '|' + (S.game || '');
     const st = $('#stage');
-    if(key !== shown){ shown = key; lastT = -1; st.innerHTML = ''; st.className = 'stage ph-' + S.phase; enter(st); }
+    if(key !== shown){ shown = key; lastT = -1; timers.forEach(clearTimeout); timers = []; st.innerHTML = ''; st.className = 'stage ph-' + S.phase; enter(st); }
     else update(st);
   }
   function timerHtml(){ return S.deadline ? `<div class="tring" id="tring"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/><circle id="tarc" cx="20" cy="20" r="17"/></svg><b id="tnum"></b></div>` : ''; }
@@ -130,7 +165,7 @@ const TV = (() => {
     const l = left(); n.textContent = l;
     const arc = $('#tarc'); if(arc){ const tot = arc._tot || (arc._tot = Math.max(1, l)); arc.style.strokeDashoffset = (106.8 * (1 - l / tot)).toFixed(1); }
     const ring = $('#tring'); if(ring) ring.classList.toggle('hot', l <= 5);
-    if(l <= 5 && l !== lastT && l > 0 && /_q$|_w$|_v$|_vote$|_fw$|_fv$|guess$/.test(S.phase)){ lastT = l; Snd.tone(l <= 3 ? 1320 : 880); }
+    if(l <= 5 && l !== lastT && l > 0 && /_q$|_w$|_v$|_vote$|_fw$|_fv$|guess$|_clue$/.test(S.phase)){ lastT = l; Snd.tone(l <= 3 ? 1320 : 880); }
   }
   const pills = (ids, cls = 'done') => `<div class="pills">${S.players.filter(p => !p.late).map(p => `<span class="pill ${ids.includes(p.pid) ? cls : ''}">${av(p)}<b>${esc(p.name)}</b></span>`).join('')}</div>`;
   function head(title, sub = ''){ const g = GAMES[S.game]; return `<div class="ghead"><span class="gtag" style="--c:${g ? g.color : '#fff'}">${g ? g.icon + ' ' + g.name : ''}${S.rounds ? ` · ${Math.min(S.round, S.rounds)}/${S.rounds}` : ''}</span>${title ? `<h2>${title}</h2>` : ''}${sub}</div>`; }
@@ -244,6 +279,63 @@ const TV = (() => {
         return;
       }
     }
+    if(ph.startsWith('wave_')){
+      const w = S.wave, ps = P(w.psychic), labels = `<div class="dlabels"><span>⬅ ${esc(w.left)}</span><span>${esc(w.right)} ➡</span></div>`;
+      const who = ps ? `<div class="psy" style="--c:${ps.color}">${av(ps)}<b>${esc(ps.name)}</b><span>is the Psychic 🔮</span></div>` : '';
+      if(ph === 'wave_clue'){
+        st.innerHTML = `${head('')}${who}<div class="dialwrap pop">${Dial.svg({ cover:'closed', id:'tv' })}${labels}</div><p class="sub">${esc(ps ? ps.name : '')} is thinking of a clue…</p>${timerHtml()}`;
+        Snd.play('ding', .5); return;
+      }
+      if(ph === 'wave_guess'){
+        st.innerHTML = `${head('')}<div class="wgrid"><div class="dialwrap">${Dial.svg({ cover:'closed', id:'tv' })}${labels}</div>
+          <div class="wside">${who}<div class="clue">${[...w.clue].map((c, i) => `<span style="animation-delay:${.3 + i * .05}s">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('')}</div>
+          <p class="sub">Spin the dial on your phone!</p>${timerHtml()}</div></div><div id="who"></div>`;
+        Snd.play('start', .5); update(st); return;
+      }
+      if(ph === 'wave_r'){
+        const ids = Object.keys(w.guesses);
+        const needles = ids.map((pid, k) => { const p = P(pid); return p ? { v:w.guesses[pid], color:p.color, label:p.avatar, cls:'nd n' + k } : null; }).filter(Boolean);
+        const rows = ids.map(pid => P(pid)).filter(Boolean).sort((a, b) => (w.pts[b.pid] || 0) - (w.pts[a.pid] || 0));
+        st.innerHTML = `${head('')}<div class="wgrid"><div class="dialwrap">${Dial.svg({ cover:'closed', target:w.target, id:'tv', needles })}${labels}</div>
+          <div class="wside"><div class="clue small">${esc(w.clue)}</div><div class="wpts">${rows.map(p => `<div class="wrow" data-pid="${p.pid}" style="--c:${p.color}">${av(p)}<b>${esc(p.name)}</b><span class="${w.pts[p.pid] === 200 ? 'bull' : ''}">${w.pts[p.pid] ? '+' + w.pts[p.pid] : 'miss'}</span></div>`).join('')}
+          ${ps ? `<div class="wrow psyrow" style="--c:${ps.color}">${av(ps)}<b>${esc(ps.name)} 🔮</b><span>+${w.ppts}</span></div>` : ''}</div></div></div>`;
+        Snd.drum(1000);
+        later(1000, () => { const c = st.querySelector('.cover'); c && c.classList.add('open'); Snd.tone(300, .4, 'sawtooth', .05); });
+        ids.forEach((pid, k) => later(2300 + k * 700, () => {
+          const n = st.querySelector('.n' + k); n && n.classList.add('in'); Snd.tone(500 + (w.pts[pid] || 0) * 3, .12, 'triangle', .07);
+          const r = st.querySelector(`.wrow[data-pid="${pid}"]`); r && r.classList.add('in');
+        }));
+        later(2300 + ids.length * 700, () => { const r = st.querySelector('.psyrow'); r && r.classList.add('in');
+          if(Object.values(w.pts).some(x => x === 200)){ Snd.play('cheer', .7); confetti(st, 50); } else Snd.play('crowd', .5); });
+        return;
+      }
+    }
+    if(ph.startsWith('fib_')){
+      const f = S.fib, fact = (t, fill) => esc(f.fact).replace('____', `<span class="blank">${fill ? esc(fill) : '&nbsp;'}</span>`);
+      const dbl = f.mult > 1 ? '<div class="twist">⭐ FINAL ROUND: DOUBLE POINTS</div>' : '';
+      if(ph === 'fib_w'){
+        st.innerHTML = `${head('')}${dbl}<div class="qcard fact pop">${fact()}</div><p class="sub">Write a believable LIE on your phone. Fool everyone!</p>${timerHtml()}<div id="who"></div>`;
+        Snd.play('ding', .5); update(st); return;
+      }
+      if(ph === 'fib_v'){
+        st.innerHTML = `${head('')}<div class="qcard fact small">${fact()}</div><h2 class="find">Find the TRUTH 🔍</h2>
+          <div class="fopts">${f.opts.map((o, k) => `<div class="fopt" style="animation-delay:${k * .12}s">${esc(o.text)}</div>`).join('')}</div>${timerHtml()}<div id="who"></div>`;
+        update(st); return;
+      }
+      if(ph === 'fib_r'){
+        st.innerHTML = `${head('')}<div class="qcard fact small" id="ffact">${fact()}</div><div class="fstage" id="fstage"></div>`;
+        const stage = st.querySelector('#fstage');
+        f.reveal.forEach((i, k) => later(600 + k * 3200, () => {
+          const o = f.opts.find(x => x.i === i), last = k === f.reveal.length - 1;
+          stage.innerHTML = `<div class="fbig ${o.truth ? 'truth' : ''}"><p>${esc(o.text)}</p>
+            <div class="fpick">${o.pickers.map((pid, j) => `<span style="animation-delay:${.4 + j * .15}s">${av(P(pid))}</span>`).join('') || '<em>Nobody picked this…</em>'}</div>
+            <div class="stamp" style="animation-delay:${o.truth ? 1.6 : 1.3}s">${o.truth ? 'THE TRUTH ✓' : `LIE! by ${o.authors.map(a => esc((P(a) || {}).name)).join(' & ')} <small>+${100 * f.mult * o.pickers.length} each</small>`}</div></div>`;
+          Snd.tone(220, .3, 'triangle', .06);
+          later(o.truth ? 1600 : 1300, () => { if(o.truth){ Snd.play('cheer', .7); confetti(st, 40); const b = st.querySelector('#ffact .blank'); if(b){ b.textContent = f.truth; b.classList.add('filled'); } } else Snd.play('fail', .45); });
+        }));
+        return;
+      }
+    }
     if(ph === 'scores'){
       const rows = [...S.players].sort((a, b) => b.score - a.score);
       st.innerHTML = `<div class="scores"><h1>${g ? g.icon + ' ' + g.name : ''}: scores</h1><div class="board">${rows.map((p, k) => `<div class="srow" style="--c:${p.color};animation-delay:${k * .12}s"><span class="rk">${k + 1}</span>${av(p)}<b>${esc(p.name)}</b><em>${p.last ? '+' + p.last : ''}</em><span class="pts">${p.score}</span></div>`).join('')}</div>${timerHtml()}</div>`;
@@ -282,6 +374,9 @@ const TV = (() => {
     else if(ph === 'quip_w' || ph === 'quip_fw') done = S.quip.done;
     else if(ph === 'quip_v') done = S.quip.voted.concat(S.quip.authors);
     else if(ph === 'imp_vote') done = S.imp.voted;
+    else if(ph === 'wave_guess') done = S.wave.guessed;
+    else if(ph === 'fib_w') done = S.fib.done;
+    else if(ph === 'fib_v') done = S.fib.voted;
     const sig = done.join();
     if(who.dataset.sig === sig) return;
     if(who.dataset.sig !== undefined && done.length > (who.dataset.sig ? who.dataset.sig.split(',').length : 0)) Snd.pop();
@@ -322,10 +417,13 @@ const Phone = (() => {
       return;
     }
     const p = P(me), y = S.you || {}, ph = S.phase;
-    const key = ph + '|' + (S.round || '') + '|' + (S.quip ? S.quip.idx : '') + '|' + JSON.stringify(y) + '|' + (ph === 'lobby' || ph === 'menu' ? JSON.stringify(S.players.map(q => [q.avatar, q.color])) : '');
+    const key = ph + '|' + (S.round || '') + '|' + (S.quip ? S.quip.idx : '') + '|' + JSON.stringify(y) + '|' + (S.wave ? S.wave.round : '') + '|' + (ph === 'lobby' || ph === 'menu' ? JSON.stringify(S.players.map(q => [q.avatar, q.color])) : '');
     if(key === shown) return;
     const activeInput = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
-    if(activeInput && ph === shown.split('|')[0] && (ph === 'quip_w' || ph === 'quip_fw')) return;     // don't wipe what they're typing
+    if(activeInput && ph === shown.split('|')[0] && (ph === 'quip_w' || ph === 'quip_fw')) return;
+    const activeField = document.activeElement && document.activeElement.tagName === 'INPUT';
+    if(activeField && ph === shown.split('|')[0] && (ph === 'wave_clue' || ph === 'fib_w')) return;     // don't wipe what they're typing
+    if(ph !== shown.split('|')[0] || (S.wave && !shown.includes('|' + S.wave.round))) Phone._dv = null;
     shown = key;
     root.innerHTML = `<div class="ptop" style="--c:${p.color}">${av(p)}<b>${esc(p.name)}</b><span class="pscore">${p.score}</span></div><div class="pbody" id="pb"></div><div class="rbar" id="rbar"></div>`;
     const pb = $('#pb');
@@ -406,6 +504,49 @@ const Phone = (() => {
       pb.innerHTML = look('👀 Look at the TV!', '');
       return;
     }
+    if(ph.startsWith('wave_')){
+      const w = S.wave, ps = P(w.psychic), labels = `<div class="dlabels"><span>⬅ ${esc(w.left)}</span><span>${esc(w.right)} ➡</span></div>`;
+      if(ph === 'wave_clue'){
+        if(!y.psychic){ pb.innerHTML = look(`🔮 ${esc(ps ? ps.name : '')} is the Psychic`, 'They can see the secret target. Wait for their clue…'); return; }
+        pb.innerHTML = `<h2 class="center">You're the Psychic 🔮</h2><div class="dialwrap">${Dial.svg({ target:y.target, id:'ph' })}${labels}</div>
+          <p class="muted center">Think of ONE thing that sits right at the bullseye between <b>${esc(w.left)}</b> and <b>${esc(w.right)}</b>.</p>${timer()}
+          <form id="cf" class="stack"><input id="ci" maxlength="40" placeholder="Your clue (e.g. Pineapple pizza)" autocomplete="off"><button class="btn big">Send clue</button></form>`;
+        $('#cf').onsubmit = e => { e.preventDefault(); const v = $('#ci').value.trim(); if(v){ Net.send({ t:'clue', text:v }); tap(); } };
+        return;
+      }
+      if(ph === 'wave_guess'){
+        if(y.psychic){ pb.innerHTML = `<div class="dialwrap">${Dial.svg({ target:y.target, id:'ph' })}${labels}</div>` + look('Keep a straight face 😐', 'Everyone is guessing your clue. No hints!'); return; }
+        const val = y.guess != null ? y.guess : (Phone._dv != null ? Phone._dv : 50);
+        pb.innerHTML = `<div class="clue phone">${esc(w.clue)}</div><div class="dialwrap" id="dw">${Dial.svg({ id:'ph', needles:[{ v:val, color:p.color, cls:'mine' }] })}${labels}</div>${timer()}
+          <p class="muted center" id="dmsg">${y.guess != null ? '✅ Locked in. Drag again to change it.' : 'Drag anywhere on the dial, then lock it in.'}</p><button class="btn big" id="lock">Lock it in</button>`;
+        const sv = pb.querySelector('svg.dial'), nd = sv.querySelector('.needle');
+        const set = e => { const v = Dial.valueAt(sv, e); Phone._dv = v; nd.style.setProperty('--rot', ((v - 50) * 1.8).toFixed(1) + 'deg'); };
+        let drag = false;
+        sv.addEventListener('pointerdown', e => { drag = true; sv.setPointerCapture(e.pointerId); set(e); e.preventDefault(); });
+        sv.addEventListener('pointermove', e => { if(drag) set(e); });
+        sv.addEventListener('pointerup', () => { drag = false; try{ navigator.vibrate && navigator.vibrate(8); }catch(x){} });
+        $('#lock').onclick = () => { Net.send({ t:'dial', v:Phone._dv != null ? Phone._dv : val }); tap(); };
+        return;
+      }
+      pb.innerHTML = look('👀 Look at the TV!', 'The dial is about to open…'); return;
+    }
+    if(ph.startsWith('fib_')){
+      const f = S.fib, fact = esc(f.fact).replace('____', '<span class="blank">&nbsp;</span>');
+      if(ph === 'fib_w'){
+        if(y.lie){ pb.innerHTML = look('Lie locked in 🤥', `“${esc(y.lie)}”<br>Now look innocent.`); return; }
+        pb.innerHTML = `<div class="qbig fact">${fact}</div>${timer()}<form id="lf" class="stack"><input id="li" maxlength="40" placeholder="A believable fake answer" autocomplete="off" enterkeyhint="send"><button class="btn big">Send my lie</button></form>
+          <p class="muted center">Tip: sound boring and believable, not funny. Or go funny and hope people laugh-pick it.</p>`;
+        $('#lf').onsubmit = e => { e.preventDefault(); const v = $('#li').value.trim(); if(v){ Net.send({ t:'lie', text:v }); tap(); } };
+        return;
+      }
+      if(ph === 'fib_v'){
+        pb.innerHTML = `<p class="qsmall">Which one is the TRUTH?</p>${timer()}<div class="vlist">${f.opts.map(o => { const mine = (y.mine || []).includes(o.i);
+          return `<button data-i="${o.i}" class="${y.voted === o.i ? 'sel' : ''}" ${mine ? 'disabled' : ''}><b>${esc(o.text)}</b>${mine ? '<small>your lie</small>' : ''}</button>`; }).join('')}</div>`;
+        pb.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { Net.send({ t:'vote', i:+b.dataset.i }); tap(); });
+        return;
+      }
+      pb.innerHTML = look('👀 Look at the TV!', 'Who got fooled?'); return;
+    }
     if(ph === 'scores' || ph === 'podium'){
       const rows = [...S.players].sort((a, b) => b.score - a.score), k = rows.findIndex(q => q.pid === me) + 1;
       pb.innerHTML = `<div class="rankcard" style="--c:${p.color}"><small>${ph === 'podium' ? 'Final position' : 'You\'re in'}</small><b>${k}${['st', 'nd', 'rd'][k - 1] || 'th'}</b><span>${p.score} points${p.last && ph === 'scores' ? ` · +${p.last} this game` : ''}</span></div>`;
@@ -417,7 +558,7 @@ const Phone = (() => {
   function timer(){ return S.deadline ? `<div class="ptimer"><i id="pt" style="width:${Math.min(100, left() / 25 * 100)}%"></i></div>` : ''; }
   function tap(){ try{ navigator.vibrate && navigator.vibrate(18); }catch(e){} Snd.pop(); }
   function tick(){ const t = $('#pt'); if(t && S && S.deadline){ const tot = t._tot || (t._tot = Math.max(1, left())); t.style.width = (left() / tot * 100) + '%'; } }
-  return { render, tick };
+  return { render, tick, _dv:null };
 })();
 
 ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive:false }));
