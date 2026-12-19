@@ -119,6 +119,10 @@ QUIPS = [
 
 # final round: everyone answers the same prompt
 FINAL_QUIPS = [
+    "What does F.A.M.I.L.Y. secretly stand for?", "What does S.C.O.D.E. stand for?", "What does C.H.R.I.S.T.M.A.S. stand for in this house?",
+    "What does T.U.R.K.E.Y. stand for?", "What does S.N.O.W. stand for?", "What does M.O.N.D.A.Y. stand for?",
+    "Write a fortune cookie message for the person to your left", "Write a one-star review of this evening", "Rename the dog/cat/pet (or invent one)",
+    "Write a terrible pickup line about snow", "Invent a holiday and say how we celebrate it", "Write the first line of this family's Christmas letter",
     "Describe this family in three words", "Write the family's motto", "The title of the movie about this game night",
     "What the next family vacation should be", "The best excuse to leave a family dinner early", "What we should name the family group chat",
     "The headline if this family was in the news", "A new rule for family game night", "The name of this family's reality show",

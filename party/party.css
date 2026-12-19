@@ -217,3 +217,16 @@ body.phone .dlabels{ font-size:14px; margin-top:6px; } body.phone .dlabels span{
 .stamp{ position:absolute; bottom:-2vw; right:-2vw; background:var(--pink); color:#fff; font-weight:900; font-size:2.2vw; padding:.5vw 1.4vw; border-radius:1vw; transform:rotate(-6deg); animation:stampIn .45s cubic-bezier(.2,1.8,.4,1) both; box-shadow:0 .6vw 1.6vw rgba(0,0,0,.3); }
 .stamp small{ font-size:1.2vw; opacity:.9; } .fbig.truth .stamp{ background:#2fd27a; }
 @keyframes stampIn{ from{ transform:rotate(-6deg) scale(3); opacity:0; } }
+
+/* 1.2: footer only on lobby/menu/podium, room code top-left during games */
+body.tv .tvfoot{ display:none; } body.tv[data-ph="lobby"] .tvfoot, body.tv[data-ph="menu"] .tvfoot, body.tv[data-ph="podium"] .tvfoot{ display:flex; }
+body.tv .stage{ inset:0; padding:4vw 4vw 2vw; } body.tv[data-ph="lobby"] .stage, body.tv[data-ph="menu"] .stage, body.tv[data-ph="podium"] .stage{ inset:0 0 3.4vw 0; padding:2vw 4vw; }
+.tvcode2{ position:fixed; left:1vw; top:1vw; z-index:20; background:rgba(0,0,0,.25); color:#fff; font-weight:900; font-size:1vw; letter-spacing:.15em; padding:.3vw .8vw; border-radius:.6vw; }
+body.tv[data-ph="lobby"] .tvcode2, body.tv[data-ph="menu"] .tvcode2{ display:none; }
+.twist.ph{ font-size:15px; padding:8px 12px; border-radius:12px; text-align:center; }
+body.phone .twist{ font-size:14px; padding:8px 12px; border-radius:12px; text-align:center; transform:none; animation:none; }
+/* sniper dial */
+.dial.sniper .face{ fill:#120a24 !important; } .dial.sniper .rim{ fill:#ff3d8b; }
+.dial.sniper .z60{ fill:#2f8cff; } .dial.sniper .z120{ fill:#c77dff; } .dial.sniper .z200{ fill:#fff; } .dial.sniper .zn{ fill:#120a24; font-size:6px; }
+.dial.sniper .ticks line{ stroke:rgba(255,255,255,.4); } .dial.sniper .z200 + text{ fill:#120a24; }
+.dial .needle.lv.in{ transition:transform .18s linear, opacity .2s; } .dial .needle.lv.locked circle{ stroke:#2fd27a; stroke-width:3; }
