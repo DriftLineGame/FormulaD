@@ -4,8 +4,9 @@ import asyncio, json, os, random, re, secrets, string, time
 from aiohttp import web, WSMsgType
 import prompts as P
 import prompts2 as P2
+import prompts3 as P3
 
-VERSION = "1.3"
+VERSION = "1.4"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -61,7 +62,7 @@ class Room:
         self.g = {}                # game state
         self.deadline = None
         self.wait_from = None      # when every input is in, move on a moment later
-        self.used = {"mlt": set(), "quip": set(), "final": set(), "imp": set(), "wave": set(), "fib": set()}
+        self.used = {"mlt": set(), "quip": set(), "final": set(), "imp": set(), "wave": set(), "fib": set(), "hot": set()}
         self.played = []
         self.touched = time.time()
 
@@ -126,12 +127,17 @@ class Room:
             mid = ["live", "sniper"] + ["normal"] * (n - 4)
             random.shuffle(mid)
             self.g["kinds"] = ["normal"] + mid + ["double"]
+        elif game == "hot":
+            self.g["rounds"] = 7
+            mid = ["guess", "live", "guess", "normal", "normal"]
+            random.shuffle(mid)
+            self.g["kinds"] = ["normal"] + mid + ["double"]
         elif game == "fib":
             self.g["rounds"] = 6
             mid = ["stakes", "speed", "normal", "normal"]
             random.shuffle(mid)
             self.g["kinds"] = ["normal"] + mid + ["double"]
-        self.set_phase("intro", 9)
+        self.set_phase("intro", 26 if game == "hot" else 9)
 
     def next_round(self):
         g = self.g
@@ -437,6 +443,61 @@ class Room:
     def after_wave_r(self):
         self.next_round()
 
+    # ================================================================ Hot Takes (Wavelength 2)
+    def hot_round(self):
+        g = self.g
+        kind = g["kinds"][g["round"] - 1]
+        humans = self.humans() or self.active()
+        g.update(take=self.pick(P3.HOT, "hot")[0], kind=kind, ops={}, gs={}, live={}, res=None,
+                 target=random.choice(humans) if kind == "guess" else None)
+        self.set_phase("hot_q", 45)
+
+    def hot_inputs_done(self):
+        g = self.g
+        return self.phase == "hot_q" and all(p in g["ops"] and (p in g["gs"] or p == g["target"]) for p in self.humans())
+
+    def after_hot_q(self):
+        g = self.g
+        for pid in self.active():
+            if self.players[pid]["bot"] and pid not in g["ops"]:
+                g["ops"][pid] = random.choice([random.uniform(0, 30), random.uniform(30, 70), random.uniform(70, 100)])
+        ops = g["ops"]
+        if not ops:
+            g["res"] = dict(avg=50, aim=50, pts={}, spicy=None, mates=None, divided=False)
+            return self.set_phase("hot_r", 6)
+        avg = sum(ops.values()) / len(ops)
+        aim = ops.get(g["target"], avg) if g["kind"] == "guess" else avg
+        for pid in self.active():
+            if self.players[pid]["bot"] and pid not in g["gs"] and pid != g["target"]:
+                g["gs"][pid] = max(0, min(100, aim + random.uniform(-25, 25)))
+        mult = 2 if g["kind"] == "double" else 1
+        pts = {}
+        for pid, v in g["gs"].items():
+            if pid == g["target"]:
+                continue
+            d = abs(v - aim)
+            pts[pid] = (200 if d <= 4 else 120 if d <= 10 else 60 if d <= 18 else 0) * mult
+            self.award(pid, pts[pid])
+        spicy = mates = None
+        if len(ops) >= 3:
+            spicy = max(ops, key=lambda p: abs(ops[p] - avg))
+            self.award(spicy, 50)
+            ids = list(ops)
+            best = None
+            for i in range(len(ids)):
+                for j in range(i + 1, len(ids)):
+                    d = abs(ops[ids[i]] - ops[ids[j]])
+                    if best is None or d < best:
+                        best, mates = d, [ids[i], ids[j]]
+        lo = sum(1 for v in ops.values() if v < 40)
+        hi = sum(1 for v in ops.values() if v > 60)
+        divided = len(ops) >= 4 and lo >= len(ops) * .35 and hi >= len(ops) * .35
+        g["res"] = dict(avg=round(avg, 1), aim=round(aim, 1), pts=pts, spicy=spicy, mates=mates, divided=divided)
+        self.set_phase("hot_r", 11 + min(len(ops), 12) * 0.55)
+
+    def after_hot_r(self):
+        self.next_round()
+
     # ================================================================ Fake Facts
     @staticmethod
     def norm(s):
@@ -518,6 +579,8 @@ class Room:
             return self.wave_inputs_done()
         if self.game == "fib":
             return self.fib_inputs_done()
+        if self.game == "hot":
+            return self.hot_inputs_done()
         return False
 
     def pub_players(self):
@@ -575,6 +638,13 @@ class Room:
             if ph == "wave_r":
                 w.update(target=g["target"], guesses=g["guesses"], pts=g["pts"], ppts=g["ppts"])
             st["wave"] = w
+        if self.game == "hot" and ph.startswith("hot_"):
+            h = dict(take=g["take"], kind=g["kind"], target=g["target"], round=g["round"],
+                     done=sorted(p for p in g["ops"] if p in g["gs"] or p == g["target"]),
+                     live=g["live"] if g["kind"] == "live" and ph == "hot_q" else None)
+            if ph == "hot_r":
+                h.update(ops=g["ops"], gs=g["gs"], res=g["res"])
+            st["hot"] = h
         if self.game == "fib" and ph.startswith("fib_"):
             f = dict(fact=g["fact"], mult=g["mult"], kind=g["kind"], done=sorted(g["lies"]))
             if ph in ("fib_v", "fib_r"):
@@ -628,6 +698,10 @@ class Room:
                 you["target"] = g["target"]
                 you["clue"] = g["clue"]
             you["guess"] = g["guesses"].get(pid)
+        if self.game == "hot" and ph == "hot_q":
+            you["o"] = g["ops"].get(pid)
+            you["g"] = g["gs"].get(pid)
+            you["target"] = pid == g["target"]
         if self.game == "fib" and ph in ("fib_w", "fib_v"):
             you["lie"] = g["lies"].get(pid)
             if ph == "fib_v":
@@ -715,7 +789,7 @@ async def handle(ws, me, m, ip):
     g, ph = room.g, room.phase
 
     if is_host:
-        if t == "start" and m.get("game") in ("mlt", "quip", "imp", "wave", "fib") and ph in ("lobby", "menu", "scores"):
+        if t == "start" and m.get("game") in ("mlt", "quip", "imp", "wave", "fib", "hot") and ph in ("lobby", "menu", "scores"):
             need = 3
             if len(room.active()) < need:
                 return await send(ws, t="error", msg=f"You need at least {need} players.")
@@ -807,6 +881,21 @@ async def handle(ws, me, m, ip):
         text = clean_text(m.get("text"), 40)
         if text:
             g["clue"] = text
+            changed = True
+    elif ph == "hot_q" and t == "hotmove" and g.get("kind") == "live" and isinstance(m.get("v"), (int, float)):
+        if time.time() - p.get("moved", 0) < 0.08:
+            return
+        p["moved"] = time.time()
+        g["live"][pid] = max(0, min(100, round(float(m["v"]), 1)))
+        return await broadcast(room)
+    elif ph == "hot_q" and t == "hot":
+        o, gg = m.get("o"), m.get("g")
+        if isinstance(o, (int, float)):
+            g["ops"][pid] = max(0, min(100, round(float(o), 1)))
+            g["live"][pid] = g["ops"][pid]
+            changed = True
+        if isinstance(gg, (int, float)) and pid != g["target"] and pid in g["ops"]:
+            g["gs"][pid] = max(0, min(100, round(float(gg), 1)))
             changed = True
     elif ph == "wave_guess" and t == "dialmove" and g.get("kind") == "live" and pid != g["psychic"] and isinstance(m.get("v"), (int, float)):
         if time.time() - p.get("moved", 0) < 0.08:

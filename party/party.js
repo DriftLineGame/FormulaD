@@ -7,6 +7,8 @@ const store = { get(k, d){ try{ const v = localStorage.getItem('party:' + k); re
 const GAMES = {
   wave:{ name:'Wavelength', icon:'📡', color:'#00b4d8', blurb:'Read the Psychic\'s mind. Spin the dial to the secret spot.',
     rules:['Each round one player is the Psychic. Only they see where the secret target sits on the dial.', 'The Psychic types ONE clue that fits that spot between the two ends.', 'Everyone else spins the dial on their phone. Closer means more points, and the Psychic scores when you\'re close!'] },
+  hot:{ name:'Hot Takes', icon:'🌶️', color:'#e63946', blurb:'Wavelength 2: where do YOU stand? Can you read the room?',
+    rules:['A spicy statement appears. Drag your needle to where you HONESTLY stand.', 'Then drop a gold pin where you think the ROOM AVERAGE will land.', 'Closest pin scores. The spiciest opinion gets a bravery bonus. Watch for GUESS SOMEONE rounds!'] },
   fib:{ name:'Fake Facts', icon:'🤥', color:'#ff7a1a', blurb:'Bluff your friends with fake answers. Find the truth.',
     rules:['A weird TRUE fact appears with a blank.', 'Write a fake answer that sounds real enough to fool everyone.', 'Find the truth (+200). Every person fooled by your lie gives you +100. The last round is double!'] },
   mlt:{ name:'Most Likely To', icon:'👉', color:'#ff5a5f', blurb:'Vote for who fits best. Guess with the crowd to score.',
@@ -21,6 +23,15 @@ const KIND = {
   fib:{ stakes:'💰 HIGH STAKES: truth is +400, but falling for a lie costs −200!', speed:'⚡ SPEED ROUND: 22 seconds to lie, 15 to vote!', double:'⭐ FINAL ROUND: DOUBLE POINTS' },
   imp:{ undercover:'🎭 UNDERCOVER: one of you has a DIFFERENT word and doesn\'t know it!', double:'👥 TWO IMPOSTERS this round, and they don\'t know each other!', silent:'🤐 SILENT ROUND: ACT OUT your clue. No words, no sounds!' },
 };
+KIND.hot = { live:'👀 LIVE OPINIONS: everyone\'s needle moves on the TV as you drag!', double:'⭐ FINAL ROUND: DOUBLE POINTS' };
+const HOTL = `<div class="dlabels"><span>🤮 Hard disagree</span><span>Totally agree 😍</span></div>`;
+function dragDial(sv, nd, onMove, onEnd){
+  let drag = false;
+  const set = e => { const v = Dial.valueAt(sv, e); nd.style.setProperty('--rot', ((v - 50) * 1.8).toFixed(1) + 'deg'); onMove(v); };
+  sv.addEventListener('pointerdown', e => { drag = true; sv.setPointerCapture(e.pointerId); set(e); e.preventDefault(); });
+  sv.addEventListener('pointermove', e => { if(drag) set(e); });
+  sv.addEventListener('pointerup', () => { drag = false; onEnd && onEnd(); });
+}
 const kindBanner = (g, k) => KIND[g] && KIND[g][k] ? `<div class="twist">${KIND[g][k]}</div>` : '';
 let S = null, role = null, code = null, me = null, clockOff = 0, recvAt = Date.now();
 const qs = new URLSearchParams(location.search);
@@ -182,6 +193,32 @@ const TV = (() => {
       st.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { Snd.unlock(); Net.send({ t:'start', game:b.dataset.g }); });
       update(st); return;
     }
+    if(ph === 'intro' && S.game === 'hot'){
+      // a longer animated demo: a sample round acted out on a mini dial
+      const demo = [{ v:12, c:'#2f6fe0', a:'🐧', n:'Mom' }, { v:78, c:'#e3262e', a:'🦊', n:'Dad' }, { v:91, c:'#2fa65a', a:'🐯', n:'Kate' }, { v:30, c:'#f2a900', a:'🐙', n:'LJ' }];
+      const avg = demo.reduce((t, d) => t + d.v, 0) / demo.length;
+      const nd = demo.map((d, k) => ({ v:d.v, color:d.c, label:d.a, cls:'nd dn' + k }));
+      nd.push({ v:66, color:'#f4b400', label:'👥', cls:'nd pin dpin' }, { v:avg, color:'#ffd23a', label:'👥', cls:'nd avgn davg' });
+      st.innerHTML = `<div class="hotintro"><div class="hi-title"><span>🌶️</span><h1>Hot Takes</h1><p>Wavelength 2 · how to play</p></div>
+        <div class="hi-grid"><div class="hi-demo"><div class="qcard hot small hi-take">“Pineapple belongs on pizza”</div><div class="dialwrap">${Dial.svg({ id:'tvd', needles:nd })}${HOTL}</div></div>
+        <ol class="hi-steps">
+          <li data-s="0"><b>1</b><div><h3>Read the take</h3><p>A spicy statement shows up on the TV.</p></div></li>
+          <li data-s="1"><b>2</b><div><h3>Be honest</h3><p>On your phone, drag YOUR needle to where you really stand. Nobody sees it yet.</p></div></li>
+          <li data-s="2"><b>3</b><div><h3>Read the room</h3><p>Drop a gold 👥 pin where you think the ROOM AVERAGE will land.</p></div></li>
+          <li data-s="3"><b>4</b><div><h3>The reveal</h3><p>Everyone's needle swings in, then the room average. The closest pins score!</p></div></li>
+          <li data-s="4"><b>🌶️</b><div><h3>Bonuses</h3><p>The spiciest opinion gets +50. In GUESS SOMEONE rounds you guess one person's needle instead.</p></div></li>
+        </ol></div>${timerHtml()}</div>`;
+      const step = k => { st.querySelectorAll('.hi-steps li').forEach(li => li.classList.toggle('on', +li.dataset.s === k)); st.querySelectorAll('.hi-steps li').forEach(li => { if(+li.dataset.s < k) li.classList.add('done'); }); };
+      const q = sel => st.querySelector(sel);
+      later(300, () => { step(0); q('.hi-take').classList.add('in'); });
+      later(4200, () => step(1));
+      demo.forEach((d, k) => later(4800 + k * 700, () => q('.dn' + k).classList.add('in')));
+      later(9500, () => step(2));
+      later(10100, () => q('.dpin').classList.add('in'));
+      later(14200, () => { step(3); q('.davg').classList.add('in'); });
+      later(19000, () => step(4));
+      return;
+    }
     if(ph === 'intro'){
       Snd.play('start', .5);
       st.innerHTML = `<div class="intro" style="--c:${g.color}"><span class="bigicon">${g.icon}</span><h1>${g.name}</h1><ol>${g.rules.map((r, i) => `<li style="animation-delay:${.6 + i * .5}s">${r}</li>`).join('')}</ol>${timerHtml()}</div>`;
@@ -308,6 +345,38 @@ const TV = (() => {
         return;
       }
     }
+    if(ph.startsWith('hot_')){
+      const h = S.hot, tp = P(h.target);
+      const banner = h.kind === 'guess' && tp ? `<div class="twist">🎯 GUESS SOMEONE: where will ${esc(tp.name)} put their needle?</div>` : kindBanner('hot', h.kind);
+      if(ph === 'hot_q'){
+        const lv = S.players.filter(p => !p.late).map(p => ({ v:50, color:p.color, label:p.avatar, cls:'nd lv lv-' + p.pid }));
+        st.innerHTML = `${head('')}${banner}<div class="qcard hot pop">“${esc(h.take)}”</div>
+          <div class="dialwrap hotdial">${Dial.svg({ id:'tv', needles:h.kind === 'live' ? lv : [] })}${HOTL}</div>${timerHtml()}<div id="who"></div>`;
+        update(st); return;
+      }
+      if(ph === 'hot_r'){
+        const r = h.res, ids = Object.keys(h.ops);
+        const needles = ids.map((pid, k) => { const p = P(pid); return p ? { v:h.ops[pid], color:p.color, label:p.avatar, cls:'nd n' + k + (pid === h.target ? ' tgt' : '') } : null; }).filter(Boolean);
+        needles.push({ v:h.kind === 'guess' ? r.aim : r.avg, color:'#ffd23a', label:h.kind === 'guess' ? '🎯' : '👥', cls:'nd avgn' });
+        const rows = Object.keys(r.pts).map(pid => P(pid)).filter(Boolean).sort((a, b) => (r.pts[b.pid] || 0) - (r.pts[a.pid] || 0));
+        const sp = P(r.spicy), m1 = r.mates && P(r.mates[0]), m2 = r.mates && P(r.mates[1]);
+        st.innerHTML = `${head('')}<div class="qcard hot small">“${esc(h.take)}”</div><div class="wgrid"><div class="dialwrap">${Dial.svg({ id:'tv', needles })}${HOTL}</div>
+          <div class="wside"><div class="avgtag">${h.kind === 'guess' && tp ? `${esc(tp.name)}'s needle` : 'Room average'}: <b>${Math.round(h.kind === 'guess' ? r.aim : r.avg)}%</b> agree</div>
+          <div class="callouts">
+            ${r.divided ? '<div class="call div">⚔️ THIS FAMILY IS DIVIDED</div>' : ''}
+            ${sp ? `<div class="call spicy" style="--c:${sp.color}">🌶️ Spiciest take: ${av(sp)} <b>${esc(sp.name)}</b> <small>+50</small></div>` : ''}
+            ${m1 && m2 ? `<div class="call mates">🤝 Soulmates: ${av(m1)} <b>${esc(m1.name)}</b> &amp; ${av(m2)} <b>${esc(m2.name)}</b></div>` : ''}
+          </div>
+          <div class="wpts">${rows.map(p => `<div class="wrow" data-pid="${p.pid}" style="--c:${p.color}">${av(p)}<b>${esc(p.name)}</b><span class="${r.pts[p.pid] >= 200 ? 'bull' : ''}">${r.pts[p.pid] ? '+' + r.pts[p.pid] : 'miss'}</span></div>`).join('')}</div></div></div>`;
+        ids.forEach((pid, k) => later(900 + k * 450, () => { const n = st.querySelector('.n' + k); n && n.classList.add('in'); }));
+        const tAvg = 900 + ids.length * 450 + 500;
+        later(tAvg, () => { const n = st.querySelector('.avgn'); n && n.classList.add('in'); const a = st.querySelector('.avgtag'); a && a.classList.add('in'); });
+        st.querySelectorAll('.call').forEach((c, k) => later(tAvg + 1400 + k * 700, () => c.classList.add('in')));
+        later(tAvg + 1600, () => st.querySelectorAll('.wrow').forEach((w, k) => setTimeout(() => w.classList.add('in'), k * 120)));
+        later(tAvg + 1800, () => { if(r.divided || Object.values(r.pts).some(x => x >= 200)) confetti(st, 40); });
+        return;
+      }
+    }
     if(ph.startsWith('fib_')){
       const f = S.fib, fact = (t, fill) => esc(f.fact).replace('____', `<span class="blank">${fill ? esc(fill) : '&nbsp;'}</span>`);
       const dbl = kindBanner('fib', f.kind);
@@ -366,9 +435,10 @@ const TV = (() => {
       if(!pl._n || pl._n < rows.length) Snd.pop(); pl._n = rows.length;
       return;
     }
-    if(ph === 'wave_guess' && S.wave.kind === 'live' && S.wave.live){
-      const merged = Object.assign({}, S.wave.live);
-      for(const [pid, v] of Object.entries(merged)){ const n = st.querySelector('.lv-' + pid); if(n){ n.style.setProperty('--rot', ((v - 50) * 1.8).toFixed(1) + 'deg'); n.classList.add('in'); n.classList.toggle('locked', S.wave.guessed.includes(pid)); } }
+    const liveSrc = ph === 'wave_guess' && S.wave.kind === 'live' ? S.wave.live : ph === 'hot_q' && S.hot.kind === 'live' ? S.hot.live : null;
+    if(liveSrc){
+      const merged = Object.assign({}, liveSrc);
+      for(const [pid, v] of Object.entries(merged)){ const n = st.querySelector('.lv-' + pid); if(n){ n.style.setProperty('--rot', ((v - 50) * 1.8).toFixed(1) + 'deg'); n.classList.add('in'); n.classList.toggle('locked', (S.wave ? S.wave.guessed : S.hot.done).includes(pid)); } }
     }
     const who = $('#who'); if(!who) return;
     let done = [];
@@ -377,6 +447,7 @@ const TV = (() => {
     else if(ph === 'quip_v') done = S.quip.voted.concat(S.quip.authors);
     else if(ph === 'imp_vote') done = S.imp.voted;
     else if(ph === 'wave_guess') done = S.wave.guessed;
+    else if(ph === 'hot_q') done = S.hot.done;
     else if(ph === 'fib_w') done = S.fib.done;
     else if(ph === 'fib_v') done = S.fib.voted;
     const sig = done.join();
@@ -534,6 +605,36 @@ const Phone = (() => {
       }
       pb.innerHTML = look('👀 Look at the TV!', 'The dial is about to open…'); return;
     }
+    if(ph.startsWith('hot_')){
+      const h = S.hot, tp = P(h.target);
+      if(ph === 'hot_q'){
+        const banner = h.kind === 'guess' && tp ? `<p class="twist ph">🎯 GUESS SOMEONE: ${esc(tp.name)}</p>` : kindBanner('hot', h.kind);
+        if(y.o == null){
+          let v = Phone._dv != null ? Phone._dv : 50;
+          pb.innerHTML = `${banner}<div class="qbig">“${esc(h.take)}”</div><p class="step">Step 1 of 2: where do <b>YOU</b> honestly stand?</p>
+            <div class="dialwrap">${Dial.svg({ id:'ph', needles:[{ v, color:p.color, cls:'mine' }] })}${HOTL}</div>${timer()}<button class="btn big" id="h1">Next: read the room →</button>`;
+          let last = 0;
+          const sv = pb.querySelector('svg.dial');
+          dragDial(sv, sv.querySelector('.needle'), x => { v = x; Phone._dv = x; if(h.kind === 'live' && Date.now() - last > 120){ last = Date.now(); Net.send({ t:'hotmove', v:x }); } });
+          $('#h1').onclick = () => { Net.send({ t:'hot', o:v }); Phone._dv = null; tap(); };
+          return;
+        }
+        if(y.target){ pb.innerHTML = look('Everyone is guessing YOUR opinion 😏', 'Poker face. Don\'t give it away!'); return; }
+        if(y.g == null){
+          let v = Phone._gv != null ? Phone._gv : 50;
+          const q = h.kind === 'guess' && tp ? `Where did <b>${esc(tp.name)}</b> put their needle?` : 'Where will the <b>ROOM AVERAGE</b> land?';
+          pb.innerHTML = `${banner}<div class="qbig small">“${esc(h.take)}”</div><p class="step">Step 2 of 2: ${q}</p>
+            <div class="dialwrap">${Dial.svg({ id:'ph', needles:[{ v:y.o, color:p.color, cls:'ghost' }, { v, color:'#f4b400', cls:'mine pin', label:'👥' }] })}${HOTL}</div>${timer()}
+            <button class="btn big" id="h2">Lock it in</button>`;
+          const sv = pb.querySelector('svg.dial');
+          dragDial(sv, sv.querySelector('.pin'), x => { v = x; Phone._gv = x; });
+          $('#h2').onclick = () => { Net.send({ t:'hot', g:v }); Phone._gv = null; tap(); };
+          return;
+        }
+        pb.innerHTML = look('Locked in 🔒', 'Wait for the big reveal on the TV…'); return;
+      }
+      pb.innerHTML = look('👀 Look at the TV!', 'Who\'s the spiciest?'); return;
+    }
     if(ph.startsWith('fib_')){
       const f = S.fib, fact = esc(f.fact).replace('____', '<span class="blank">&nbsp;</span>');
       if(ph === 'fib_w'){
@@ -562,7 +663,7 @@ const Phone = (() => {
   function timer(){ return S.deadline ? `<div class="ptimer"><i id="pt" style="width:${Math.min(100, left() / 25 * 100)}%"></i></div>` : ''; }
   function tap(){ try{ navigator.vibrate && navigator.vibrate(18); }catch(e){} Snd.pop(); }
   function tick(){ const t = $('#pt'); if(t && S && S.deadline){ const tot = t._tot || (t._tot = Math.max(1, left())); t.style.width = (left() / tot * 100) + '%'; } }
-  return { render, tick, _dv:null };
+  return { render, tick, _dv:null, _gv:null };
 })();
 
 ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive:false }));

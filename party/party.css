@@ -230,3 +230,32 @@ body.phone .twist{ font-size:14px; padding:8px 12px; border-radius:12px; text-al
 .dial.sniper .z60{ fill:#2f8cff; } .dial.sniper .z120{ fill:#c77dff; } .dial.sniper .z200{ fill:#fff; } .dial.sniper .zn{ fill:#120a24; font-size:6px; }
 .dial.sniper .ticks line{ stroke:rgba(255,255,255,.4); } .dial.sniper .z200 + text{ fill:#120a24; }
 .dial .needle.lv.in{ transition:transform .18s linear, opacity .2s; } .dial .needle.lv.locked circle{ stroke:#2fd27a; stroke-width:3; }
+
+/* ---------- Hot Takes */
+.qcard.hot{ font-family:Georgia, serif; font-style:italic; font-size:3.4vw; max-width:78vw; } .qcard.hot.small{ font-size:1.9vw; padding:1vw 2.2vw; }
+.hotdial{ width:min(46vw,760px); }
+.dial .needle.avgn line{ stroke-width:8; stroke:#ffd23a; filter:drop-shadow(0 0 6px #ffd23a); } .dial .needle.avgn circle{ r:8; fill:#ffd23a; }
+.dial .needle.avgn{ transition:transform 1.6s cubic-bezier(.3,1.4,.5,1), opacity .3s; }
+.dial .needle.tgt line{ stroke-width:7; } .dial .needle.ghost{ opacity:.35; } .dial .needle.pin line{ stroke:#f4b400; stroke-dasharray:6 4; }
+.avgtag{ background:#ffd23a; color:var(--ink); font-weight:900; font-size:1.6vw; padding:.6vw 1.4vw; border-radius:1vw; opacity:0; transform:scale(.6); transition:all .5s cubic-bezier(.2,1.6,.4,1); }
+.avgtag.in{ opacity:1; transform:none; } .avgtag b{ font-size:2.2vw; }
+.callouts{ display:grid; gap:.6vw; width:100%; }
+.call{ background:#fff; color:var(--ink); border-radius:1vw; padding:.6vw 1vw; font-size:1.35vw; font-weight:800; display:flex; align-items:center; gap:.5vw; opacity:0; transform:translateY(1vw) scale(.9); transition:all .5s cubic-bezier(.2,1.6,.4,1); }
+.call.in{ opacity:1; transform:none; } .call small{ margin-left:auto; color:#1d8a4a; font-weight:900; }
+.call.div{ background:#e3262e; color:#fff; font-size:1.7vw; justify-content:center; letter-spacing:.04em; } .call.spicy{ border-left:.5vw solid var(--c); }
+body.phone .step{ font-weight:800; text-align:center; font-size:17px; } body.phone .qbig.small{ font-size:17px; padding:12px; }
+
+/* Hot Takes animated intro */
+.hotintro{ display:grid; justify-items:center; gap:1.4vw; width:100%; }
+.hi-title{ display:flex; align-items:center; gap:1.2vw; } .hi-title span{ font-size:4.4vw; } .hi-title h1{ font-size:4.6vw; font-weight:900; text-shadow:0 .35vw 0 #e63946; }
+.hi-title p{ font-weight:800; font-size:1.4vw; background:#fff; color:var(--ink); padding:.3vw 1vw; border-radius:999px; }
+.hi-grid{ display:grid; grid-template-columns:1fr 1fr; gap:3vw; align-items:center; width:min(92vw,1600px); }
+.hi-demo{ display:grid; justify-items:center; gap:1.4vw; } .hi-demo .dialwrap{ width:min(40vw,700px); }
+.hi-take{ opacity:0; transform:scale(.6); transition:all .7s cubic-bezier(.2,1.5,.4,1); } .hi-take.in{ opacity:1; transform:none; }
+.hi-steps{ list-style:none; display:grid; gap:.9vw; }
+.hi-steps li{ display:flex; gap:1vw; align-items:flex-start; background:rgba(255,255,255,.16); border-radius:1.2vw; padding:1vw 1.2vw; opacity:.45; transform:scale(.97); transition:all .5s; }
+.hi-steps li b{ flex:none; width:2.8vw; height:2.8vw; display:grid; place-items:center; border-radius:50%; background:rgba(255,255,255,.3); font-size:1.4vw; font-weight:900; }
+.hi-steps h3{ font-size:1.6vw; font-weight:900; } .hi-steps p{ font-size:1.15vw; font-weight:600; opacity:.9; margin-top:.2vw; }
+.hi-steps li.on{ opacity:1; transform:scale(1.03); background:#fff; color:var(--ink); box-shadow:0 1vw 3vw rgba(0,0,0,.25); } .hi-steps li.on b{ background:#e63946; color:#fff; }
+.hi-steps li.done{ opacity:.8; } .hi-steps li.done b{ background:#2fd27a; color:#fff; }
+.dial .needle.pin.in{ opacity:1; }
