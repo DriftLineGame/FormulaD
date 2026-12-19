@@ -1,0 +1,712 @@
+"""SCODE Party: TV + phones party games (Most Likely To, Quip Clash, Imposter).
+aiohttp websocket server on 127.0.0.1:8768, reached through a Cloudflare quick tunnel (see run.py)."""
+import asyncio, json, os, random, re, secrets, string, time
+from aiohttp import web, WSMsgType
+import prompts as P
+
+VERSION = "1.0"
+PORT = 8768
+FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
+ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
+NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,14}$")
+AVATARS = ["🦊", "🐸", "🐼", "🦁", "🐙", "🦄", "🐵", "🐧", "🐯", "🐻", "🐨", "🦖", "🐷", "🐔", "🦉", "🐢", "👽", "🤖", "👻", "🎃", "🤠", "🧙", "🦸", "🧛"]
+COLORS = ["#e3262e", "#2f6fe0", "#2fa65a", "#f2a900", "#8e44c9", "#ff7a1a", "#e0457b", "#18a5b8", "#6b4f2a", "#3d4451", "#a0c814", "#c2185b"]
+REACTIONS = ["😂", "🔥", "😱", "👏", "💀", "😭", "🙄", "😡", "🤯", "❤️", "👀", "🎉"]
+BOT_QUIPS = ["A haunted toaster", "Grandma's secret dance moves", "Three raccoons in a trench coat", "Absolutely nothing, and that's the problem",
+             "A very confused moose", "The dog did it", "Soggy cereal", "A strongly worded letter", "Glitter. Everywhere.", "Uncle's karaoke night"]
+ROOMS = {}
+HITS = {}
+
+
+def T(sec):
+    return 0.6 if FAST else sec
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def log(msg):
+    print(time.strftime("[%H:%M:%S] ") + msg, flush=True)
+
+
+def rate_ok(key, per_min):
+    t = time.time()
+    h = [x for x in HITS.get(key, []) if x > t - 60]
+    if len(h) >= per_min:
+        HITS[key] = h
+        return False
+    h.append(t)
+    HITS[key] = h
+    return True
+
+
+def clean_text(s, n=80):
+    s = " ".join(str(s or "").split())[:n]
+    return re.sub(r"[<>]", "", s)
+
+
+class Room:
+    def __init__(self):
+        self.code = "".join(random.choice("BCDFGHJKLMNPQRSTVWXZ") for _ in range(4))
+        while self.code in ROOMS:
+            self.code = "".join(random.choice("BCDFGHJKLMNPQRSTVWXZ") for _ in range(4))
+        self.host_key = secrets.token_hex(12)
+        self.players = {}          # pid -> dict
+        self.order = []
+        self.socks = {}            # ws -> {role, pid}
+        self.phase = "lobby"
+        self.game = None
+        self.g = {}                # game state
+        self.deadline = None
+        self.wait_from = None      # when every input is in, move on a moment later
+        self.used = {"mlt": set(), "quip": set(), "final": set(), "imp": set()}
+        self.played = []
+        self.touched = time.time()
+
+    # ---------------------------------------------------------------- players
+    def add_player(self, name, bot=False):
+        pid = secrets.token_hex(4)
+        taken_a = {p["avatar"] for p in self.players.values()}
+        taken_c = {p["color"] for p in self.players.values()}
+        av = next((a for a in random.sample(AVATARS, len(AVATARS)) if a not in taken_a), random.choice(AVATARS))
+        col = next((c for c in COLORS if c not in taken_c), random.choice(COLORS))
+        self.players[pid] = dict(pid=pid, name=name, avatar=av, color=col, score=0, online=True, bot=bot, key=secrets.token_hex(8), last=0)
+        self.order.append(pid)
+        return self.players[pid]
+
+    def active(self):
+        return [pid for pid in self.order if pid in self.players]
+
+    def humans(self):
+        return [pid for pid in self.active() if not self.players[pid]["bot"]]
+
+    def award(self, pid, n):
+        if pid in self.players and n:
+            self.players[pid]["score"] += n
+            self.players[pid]["last"] += n
+
+    # ---------------------------------------------------------------- flow
+    def set_phase(self, phase, secs=None):
+        self.phase = phase
+        self.deadline = time.time() + T(secs) if secs else None
+        self.wait_from = None
+        self.touched = time.time()
+
+    def pick(self, pool, key, n=1):
+        avail = [i for i in range(len(pool)) if i not in self.used[key]]
+        if len(avail) < n:
+            self.used[key] = set()
+            avail = list(range(len(pool)))
+        idx = random.sample(avail, n)
+        self.used[key].update(idx)
+        return [pool[i] for i in idx]
+
+    def start_game(self, game):
+        for p in self.players.values():
+            p["last"] = 0
+            p["late"] = False
+        self.game = game
+        self.g = dict(round=0)
+        if game == "mlt":
+            self.g["rounds"] = 7
+            tw = ["", "", "exposed", "", "least", "", "double_exposed"]
+            self.g["twists"] = tw
+        elif game == "quip":
+            self.g["rounds"] = 2
+        elif game == "imp":
+            self.g["rounds"] = 4
+        self.set_phase("intro", 9)
+
+    def next_round(self):
+        g = self.g
+        g["round"] += 1
+        if g["round"] > g["rounds"] and self.game != "quip":
+            return self.end_game()
+        getattr(self, f"{self.game}_round")()
+
+    def end_game(self):
+        self.played.append(self.game)
+        self.set_phase("scores", 12)
+
+    def advance(self):
+        """called when the deadline passes (or everyone is in)"""
+        ph = self.phase
+        if ph == "intro":
+            return self.next_round()
+        if ph == "scores":
+            return self.set_phase("menu")
+        fn = getattr(self, f"after_{ph}", None)
+        if fn:
+            fn()
+
+    # ================================================================ Most Likely To
+    def mlt_round(self):
+        g = self.g
+        tw = g["twists"][g["round"] - 1] if g["round"] - 1 < len(g["twists"]) else ""
+        q = self.pick(P.MLT, "mlt")[0]
+        if "least" in tw:
+            q = q.replace("most likely", "LEAST likely")
+        g.update(q=q, twist=tw, votes={}, result=None)
+        self.set_phase("mlt_q", 22)
+
+    def mlt_inputs_done(self):
+        return all(pid in self.g["votes"] for pid in self.humans())
+
+    def after_mlt_q(self):
+        g = self.g
+        for pid in self.active():                       # bots vote at random
+            if self.players[pid]["bot"] and pid not in g["votes"]:
+                g["votes"][pid] = random.choice(self.active())
+        tally = {}
+        for v, t in g["votes"].items():
+            tally[t] = tally.get(t, 0) + 1
+        top = max(tally.values()) if tally else 0
+        winners = [t for t, n in tally.items() if n == top] if top else []
+        mult = 2 if "double" in g["twist"] else 1
+        unanimous = len(winners) == 1 and top == len(g["votes"]) and top >= 3
+        for v, t in g["votes"].items():
+            if t in winners:
+                self.award(v, (100 + (50 if unanimous else 0)) * mult)
+        g["result"] = dict(tally=tally, winners=winners, unanimous=unanimous, mult=mult,
+                           votes=dict(g["votes"]) if "exposed" in g["twist"] else None)
+        self.set_phase("mlt_r", 12 if "exposed" in g["twist"] else 9)
+
+    def after_mlt_r(self):
+        self.next_round()
+
+    # ================================================================ Quip Clash
+    def quip_round(self):
+        g = self.g
+        r = g["round"]
+        pl = self.active()
+        if r <= g["rounds"]:
+            random.shuffle(pl)
+            n = len(pl)
+            texts = self.pick(P.QUIPS, "quip", n)
+            # prompt i goes to players i and i+1, so everyone answers two prompts and faces two people
+            g["matchups"] = [dict(id=i, prompt=texts[i], a=pl[i], b=pl[(i + 1) % n], ans={}, votes={}) for i in range(n)]
+            g["mult"] = r
+            g["m"] = 0
+            self.set_phase("quip_w", 80)
+        else:
+            g["final"] = self.pick(P.FINAL_QUIPS, "final")[0]
+            g["fans"] = {}
+            g["fvotes"] = {}
+            self.set_phase("quip_fw", 55)
+
+    def quip_my_prompts(self, pid):
+        return [m for m in self.g.get("matchups", []) if pid in (m["a"], m["b"])]
+
+    def quip_inputs_done(self):
+        ph = self.phase
+        g = self.g
+        if ph == "quip_w":
+            return all(pid in m["ans"] for m in g["matchups"] for pid in (m["a"], m["b"]) if not self.players.get(pid, {}).get("bot"))
+        if ph == "quip_v":
+            m = g["matchups"][g["m"]]
+            voters = [p for p in self.humans() if p not in (m["a"], m["b"])]
+            return all(p in m["votes"] for p in voters)
+        if ph == "quip_fw":
+            return all(p in g["fans"] for p in self.humans())
+        if ph == "quip_fv":
+            return all(p in g["fvotes"] for p in self.humans())
+        return False
+
+    def after_quip_w(self):
+        for m in self.g["matchups"]:
+            for pid in (m["a"], m["b"]):
+                if pid not in m["ans"] and self.players.get(pid, {}).get("bot"):
+                    m["ans"][pid] = random.choice(BOT_QUIPS)
+        self.g["m"] = 0
+        self.quip_show_vote()
+
+    def quip_show_vote(self):
+        g = self.g
+        m = g["matchups"][g["m"]]
+        m["flip"] = random.random() < .5          # which answer is shown left
+        self.set_phase("quip_v", 18)
+
+    def after_quip_v(self):
+        g = self.g
+        m = g["matchups"][g["m"]]
+        for pid in self.active():
+            if self.players[pid]["bot"] and pid not in (m["a"], m["b"]) and pid not in m["votes"]:
+                m["votes"][pid] = random.choice([m["a"], m["b"]])
+        va = sum(1 for v in m["votes"].values() if v == m["a"])
+        vb = sum(1 for v in m["votes"].values() if v == m["b"])
+        mult = g["mult"]
+        self.award(m["a"], va * 50 * mult)
+        self.award(m["b"], vb * 50 * mult)
+        sweep = None
+        tot = va + vb
+        if tot >= 2 and (va == tot or vb == tot):
+            sweep = m["a"] if va == tot else m["b"]
+            self.award(sweep, 150 * mult)
+        if not m["ans"].get(m["a"]) and m["ans"].get(m["b"]):
+            sweep = sweep or None
+        m["res"] = dict(va=va, vb=vb, sweep=sweep)
+        self.set_phase("quip_r", 8)
+
+    def after_quip_r(self):
+        g = self.g
+        g["m"] += 1
+        if g["m"] < len(g["matchups"]):
+            return self.quip_show_vote()
+        if g["round"] < g["rounds"]:
+            self.set_phase("quip_break", 6)
+        else:
+            g["round"] += 1
+            self.quip_round()
+
+    def after_quip_break(self):
+        self.next_round()
+
+    def after_quip_fw(self):
+        g = self.g
+        for pid in self.active():
+            if self.players[pid]["bot"] and pid not in g["fans"]:
+                g["fans"][pid] = random.choice(BOT_QUIPS)
+        ids = [pid for pid in self.active() if g["fans"].get(pid)]
+        random.shuffle(ids)
+        g["forder"] = ids
+        self.set_phase("quip_fv", 28)
+
+    def after_quip_fv(self):
+        g = self.g
+        for pid in self.active():
+            if self.players[pid]["bot"] and pid not in g["fvotes"]:
+                opts = [x for x in g["forder"] if x != pid]
+                if opts:
+                    g["fvotes"][pid] = random.choice(opts)
+        tally = {}
+        for v, t in g["fvotes"].items():
+            tally[t] = tally.get(t, 0) + 1
+        for t, n in tally.items():
+            self.award(t, n * 100)
+        top = max(tally.values()) if tally else 0
+        g["fres"] = dict(tally=tally, winners=[t for t, n in tally.items() if n == top] if top else [])
+        self.set_phase("quip_fr", 12)
+
+    def after_quip_fr(self):
+        self.end_game()
+
+    # ================================================================ Imposter
+    def imp_round(self):
+        g = self.g
+        pl = self.active()
+        cats = list(P.IMPOSTER)
+        cat = self.pick(cats, "imp")[0]
+        words = P.IMPOSTER[cat]
+        word, alt = random.sample(words, 2)
+        r = g["round"]
+        mode = "classic"
+        if r == 2:
+            mode = "undercover"           # the odd one out gets a different word and doesn't know it
+        elif r == 3 and len(pl) >= 6:
+            mode = "double"
+        n_imp = 2 if mode == "double" else 1
+        imps = random.sample(pl, min(n_imp, max(1, len(pl) - 2)))
+        first = random.choice(pl)
+        start = pl.index(first)
+        talk_order = pl[start:] + pl[:start]
+        g.update(cat=cat, word=word, alt=alt, mode=mode, imps=imps, order=talk_order, votes={}, res=None, guess=None,
+                 options=random.sample([w for w in words if w != word], min(7, len(words) - 1)) + [word])
+        random.shuffle(g["options"])
+        self.set_phase("imp_show", 10)
+
+    def after_imp_show(self):
+        self.set_phase("imp_talk", min(110, 18 + 11 * len(self.active())))
+
+    def after_imp_talk(self):
+        self.set_phase("imp_vote", 25)
+
+    def imp_inputs_done(self):
+        if self.phase == "imp_vote":
+            return all(p in self.g["votes"] for p in self.humans())
+        if self.phase == "imp_guess":
+            return self.g.get("guess") is not None or all(self.players[p]["bot"] for p in self.g["caught"])
+        return False
+
+    def after_imp_vote(self):
+        g = self.g
+        for pid in self.active():
+            if self.players[pid]["bot"] and pid not in g["votes"]:
+                g["votes"][pid] = random.choice([x for x in self.active() if x != pid])
+        tally = {}
+        for v, t in g["votes"].items():
+            tally[t] = tally.get(t, 0) + 1
+        top = max(tally.values()) if tally else 0
+        accused = [t for t, n in tally.items() if n == top] if top else []
+        caught = [i for i in g["imps"] if i in accused and len(accused) <= len(g["imps"])]
+        for v, t in g["votes"].items():
+            if t in g["imps"] and v not in g["imps"]:
+                self.award(v, 100)
+        for i in g["imps"]:
+            if i not in caught:
+                self.award(i, 300)
+        g["res"] = dict(tally=tally, accused=accused, caught=caught, votes=dict(g["votes"]))
+        g["caught"] = caught
+        self.set_phase("imp_r", 9)
+
+    def after_imp_r(self):
+        g = self.g
+        if g["caught"] and g["mode"] != "undercover":
+            self.set_phase("imp_guess", 18)
+        else:
+            self.next_round()
+
+    def after_imp_guess(self):
+        g = self.g
+        if g.get("guess") is None and all(self.players[p]["bot"] for p in g["caught"]):
+            g["guess"] = dict(pid=g["caught"][0], word=random.choice(g["options"]))
+        gs = g.get("guess")
+        g["guess_ok"] = bool(gs and gs["word"] == g["word"])
+        if g["guess_ok"]:
+            self.award(gs["pid"], 200)
+        self.set_phase("imp_gr", 7)
+
+    def after_imp_gr(self):
+        self.next_round()
+
+    # ================================================================ state for screens
+    def inputs_done(self):
+        if self.game == "mlt" and self.phase == "mlt_q":
+            return self.mlt_inputs_done()
+        if self.game == "quip":
+            return self.quip_inputs_done()
+        if self.game == "imp":
+            return self.imp_inputs_done()
+        return False
+
+    def pub_players(self):
+        return [dict(pid=p["pid"], name=p["name"], avatar=p["avatar"], color=p["color"], score=p["score"], last=p["last"],
+                     online=p["online"], bot=p["bot"], late=bool(p.get("late"))) for pid in self.order if (p := self.players.get(pid))]
+
+    def public(self):
+        g = self.g
+        st = dict(code=self.code, version=VERSION, phase=self.phase, game=self.game, players=self.pub_players(),
+                  deadline=int(self.deadline * 1000) if self.deadline else None, now=now_ms(), played=self.played,
+                  reactions=REACTIONS, avatars=AVATARS, colors=COLORS)
+        ph = self.phase
+        if self.game:
+            st["round"] = g.get("round")
+            st["rounds"] = g.get("rounds")
+        if self.game == "mlt" and ph in ("mlt_q", "mlt_r"):
+            st["mlt"] = dict(q=g["q"], twist=g["twist"], voted=sorted(g["votes"]), result=g["result"] if ph == "mlt_r" else None)
+        if self.game == "quip":
+            if ph == "quip_w":
+                done = [pid for pid in self.active() if all(pid in m["ans"] for m in self.quip_my_prompts(pid))]
+                st["quip"] = dict(done=done, mult=g["mult"])
+            elif ph in ("quip_v", "quip_r"):
+                m = g["matchups"][g["m"]]
+                L, R = (m["b"], m["a"]) if m.get("flip") else (m["a"], m["b"])
+                q = dict(prompt=m["prompt"], left=m["ans"].get(L) or "(no answer)", right=m["ans"].get(R) or "(no answer)",
+                         idx=g["m"], total=len(g["matchups"]), mult=g["mult"], voted=sorted(m["votes"]), authors=[m["a"], m["b"]])
+                if ph == "quip_r":
+                    res = m["res"]
+                    q.update(lpid=L, rpid=R, lv=res["va"] if L == m["a"] else res["vb"], rv=res["vb"] if L == m["a"] else res["va"],
+                             sweep=res["sweep"], lvoters=[v for v, t in m["votes"].items() if t == L], rvoters=[v for v, t in m["votes"].items() if t == R])
+                st["quip"] = q
+            elif ph == "quip_break":
+                st["quip"] = dict(next=g["round"] + 1)
+            elif ph == "quip_fw":
+                st["quip"] = dict(final=g["final"], done=sorted(g["fans"]))
+            elif ph in ("quip_fv", "quip_fr"):
+                q = dict(final=g["final"], answers=[dict(i=i, text=g["fans"][pid]) for i, pid in enumerate(g["forder"])], voted=sorted(g["fvotes"]))
+                if ph == "quip_fr":
+                    q["authors"] = g["forder"]
+                    q["tally"] = g["fres"]["tally"]
+                    q["winners"] = g["fres"]["winners"]
+                st["quip"] = q
+        if self.game == "imp" and ph.startswith("imp_"):
+            i = dict(cat=g["cat"], mode=g["mode"], order=g["order"], voted=sorted(g["votes"]), n_imps=len(g["imps"]))
+            if ph in ("imp_r", "imp_guess", "imp_gr"):
+                i.update(res=g["res"], imps=g["imps"], word=g["word"], alt=g["alt"] if g["mode"] == "undercover" else None, mode=g["mode"])
+            if ph in ("imp_guess", "imp_gr"):
+                i["options"] = g["options"]
+                i["guess"] = g.get("guess")
+                i["guess_ok"] = g.get("guess_ok")
+            st["imp"] = i
+        return st
+
+    def private(self, pid):
+        g, ph = self.g, self.phase
+        you = dict(pid=pid)
+        if self.game == "mlt" and ph == "mlt_q":
+            you["voted"] = g["votes"].get(pid)
+        if self.game == "quip":
+            if ph == "quip_w":
+                you["prompts"] = [dict(id=m["id"], text=m["prompt"], done=pid in m["ans"]) for m in self.quip_my_prompts(pid)]
+            elif ph == "quip_v":
+                m = g["matchups"][g["m"]]
+                you["author"] = pid in (m["a"], m["b"])
+                v = m["votes"].get(pid)
+                L = m["b"] if m.get("flip") else m["a"]
+                you["voted"] = None if v is None else ("left" if v == L else "right")
+            elif ph == "quip_fw":
+                you["answered"] = pid in g["fans"]
+            elif ph == "quip_fv":
+                you["mine"] = g["forder"].index(pid) if pid in g["forder"] else None
+                v = g["fvotes"].get(pid)
+                you["voted"] = g["forder"].index(v) if v in g["forder"] else None
+        if self.game == "imp" and ph.startswith("imp_") and ph != "imp_gr":
+            if g["mode"] == "undercover":
+                you["word"] = g["alt"] if pid in g["imps"] else g["word"]
+                you["role"] = "crew"                       # nobody knows who's undercover
+            elif pid in g["imps"]:
+                you["role"] = "imposter"
+                you["word"] = None
+                if g["mode"] == "double":
+                    you["partner"] = None                  # double imposters don't know each other
+            else:
+                you["role"] = "crew"
+                you["word"] = g["word"]
+            you["voted"] = g["votes"].get(pid)
+            if ph == "imp_guess":
+                you["guessing"] = pid in g.get("caught", []) and g.get("guess") is None
+        return you
+
+
+# ------------------------------------------------------------------ websocket
+async def send(ws, **kw):
+    try:
+        await ws.send_str(json.dumps(kw, separators=(",", ":"), ensure_ascii=False))
+    except Exception:
+        pass
+
+
+async def broadcast(room):
+    pub = room.public()
+    for ws, info in list(room.socks.items()):
+        st = dict(pub)
+        if info.get("role") == "player" and info.get("pid") in room.players:
+            st["you"] = room.private(info["pid"])
+        await send(ws, t="state", s=st)
+
+
+async def handle(ws, me, m, ip):
+    t = m.get("t")
+    if t == "ping":
+        return await send(ws, t="pong")
+    if t == "create":
+        if not rate_ok(ip + "|create", 6):
+            return await send(ws, t="error", msg="Too many rooms. Wait a minute.")
+        room = Room()
+        ROOMS[room.code] = room
+        me.update(room=room.code, role="host")
+        room.socks[ws] = dict(role="host")
+        log(f"Room {room.code} created")
+        await send(ws, t="hosting", code=room.code, key=room.host_key)
+        return await broadcast(room)
+    code = str(m.get("code") or me.get("room") or "").upper()[:6]
+    room = ROOMS.get(code)
+    if not room:
+        return await send(ws, t="error", msg="That room code isn't open. Check the TV.", code="noroom")
+    room.touched = time.time()
+    if t == "host":
+        if not secrets.compare_digest(str(m.get("key", "")), room.host_key):
+            return await send(ws, t="error", msg="Host key doesn't match.", code="nohost")
+        me.update(room=code, role="host")
+        room.socks[ws] = dict(role="host")
+        return await broadcast(room)
+    if t == "join":
+        if not rate_ok(ip + "|join", 15):
+            return await send(ws, t="error", msg="Too many tries. Wait a moment.")
+        name = clean_text(m.get("name"), 14)
+        if not name or not NAME_RE.match(name):
+            return await send(ws, t="error", msg="Pick a name (up to 14 letters).")
+        if len(room.players) >= 12:
+            return await send(ws, t="error", msg="This room is full (12 players).")
+        if any(p["name"].lower() == name.lower() for p in room.players.values()):
+            return await send(ws, t="error", msg="Someone already has that name.")
+        p = room.add_player(name)
+        if room.phase not in ("lobby", "menu"):
+            p["late"] = True
+        me.update(room=code, role="player", pid=p["pid"])
+        room.socks[ws] = dict(role="player", pid=p["pid"])
+        await send(ws, t="joined", code=code, pid=p["pid"], key=p["key"])
+        return await broadcast(room)
+    if t == "rejoin":
+        p = room.players.get(str(m.get("pid")))
+        if not p or not secrets.compare_digest(str(m.get("key", "")), p["key"]):
+            return await send(ws, t="error", msg="Couldn't rejoin. Join again with the code.", code="norejoin")
+        p["online"] = True
+        me.update(room=code, role="player", pid=p["pid"])
+        room.socks[ws] = dict(role="player", pid=p["pid"])
+        await send(ws, t="joined", code=code, pid=p["pid"], key=p["key"])
+        return await broadcast(room)
+
+    is_host = me.get("role") == "host" and me.get("room") == code
+    pid = me.get("pid") if me.get("room") == code and me.get("role") == "player" else None
+    p = room.players.get(pid) if pid else None
+    g, ph = room.g, room.phase
+
+    if is_host:
+        if t == "start" and m.get("game") in ("mlt", "quip", "imp") and ph in ("lobby", "menu", "scores"):
+            need = 3
+            if len(room.active()) < need:
+                return await send(ws, t="error", msg=f"You need at least {need} players.")
+            room.start_game(m["game"])
+            log(f"Room {code}: {m['game']} with {len(room.active())} players")
+            return await broadcast(room)
+        if t == "skip" and ph not in ("lobby", "menu"):
+            room.advance()
+            return await broadcast(room)
+        if t == "menu":
+            room.set_phase("menu")
+            room.game = None
+            return await broadcast(room)
+        if t == "podium":
+            room.set_phase("podium")
+            return await broadcast(room)
+        if t == "reset_scores":
+            for q in room.players.values():
+                q["score"] = q["last"] = 0
+            return await broadcast(room)
+        if t == "kick":
+            q = room.players.pop(str(m.get("pid")), None)
+            if q:
+                room.order = [x for x in room.order if x != q["pid"]]
+                for w, info in list(room.socks.items()):
+                    if info.get("pid") == q["pid"]:
+                        await send(w, t="kicked")
+            return await broadcast(room)
+        if t == "addbot" and len(room.players) < 12 and ph in ("lobby", "menu"):
+            n = sum(1 for q in room.players.values() if q["bot"]) + 1
+            room.add_player(f"Bot {n}", bot=True)
+            return await broadcast(room)
+        return
+
+    if not p:
+        return
+    if t == "profile" and ph in ("lobby", "menu"):
+        if m.get("avatar") in AVATARS and not any(q["avatar"] == m["avatar"] and q["pid"] != pid for q in room.players.values()):
+            p["avatar"] = m["avatar"]
+        if m.get("color") in COLORS and not any(q["color"] == m["color"] and q["pid"] != pid for q in room.players.values()):
+            p["color"] = m["color"]
+        return await broadcast(room)
+    if t == "react":
+        e = str(m.get("e") or "")
+        if e in REACTIONS and time.time() - p.get("reacted", 0) > 0.9:
+            p["reacted"] = time.time()
+            for w, info in list(room.socks.items()):
+                if info.get("role") == "host":
+                    await send(w, t="react", e=e, pid=pid)
+        return
+    if p.get("late") and ph not in ("lobby", "menu", "scores", "podium", "intro"):
+        return                  # joined mid-game: plays from the next game
+
+    changed = False
+    if ph == "mlt_q" and t == "vote" and m.get("pid") in room.players:
+        g["votes"][pid] = m["pid"]
+        changed = True
+    elif ph == "quip_w" and t == "answer":
+        mm = next((x for x in g["matchups"] if x["id"] == m.get("id") and pid in (x["a"], x["b"])), None)
+        text = clean_text(m.get("text"), 80)
+        if mm and text:
+            mm["ans"][pid] = text
+            changed = True
+    elif ph == "quip_v" and t == "vote" and m.get("side") in ("left", "right"):
+        mm = g["matchups"][g["m"]]
+        if pid not in (mm["a"], mm["b"]):
+            L, R = (mm["b"], mm["a"]) if mm.get("flip") else (mm["a"], mm["b"])
+            mm["votes"][pid] = L if m["side"] == "left" else R
+            changed = True
+    elif ph == "quip_fw" and t == "answer":
+        text = clean_text(m.get("text"), 80)
+        if text:
+            g["fans"][pid] = text
+            changed = True
+    elif ph == "quip_fv" and t == "vote" and isinstance(m.get("i"), int):
+        i = m["i"]
+        if 0 <= i < len(g["forder"]) and g["forder"][i] != pid:
+            g["fvotes"][pid] = g["forder"][i]
+            changed = True
+    elif ph == "imp_vote" and t == "vote" and m.get("pid") in room.players and m["pid"] != pid:
+        g["votes"][pid] = m["pid"]
+        changed = True
+    elif ph == "imp_guess" and t == "guess" and pid in g.get("caught", []) and g.get("guess") is None and m.get("word") in g["options"]:
+        g["guess"] = dict(pid=pid, word=m["word"])
+        changed = True
+    if changed:
+        if room.inputs_done() and room.wait_from is None:
+            room.wait_from = time.time()
+        await broadcast(room)
+
+
+async def ws_handler(request):
+    origin = request.headers.get("Origin", "")
+    if origin and origin not in ALLOWED_ORIGINS:
+        return web.Response(status=403, text="Origin not allowed")
+    ip = request.headers.get("CF-Connecting-IP") or request.remote or "?"
+    if not rate_ok(ip + "|ws", 60):
+        return web.Response(status=429, text="Slow down")
+    ws = web.WebSocketResponse(heartbeat=25, max_msg_size=64 * 1024)
+    await ws.prepare(request)
+    me = dict(room=None, role=None, pid=None, hits=[])
+    try:
+        async for msg in ws:
+            if msg.type != WSMsgType.TEXT:
+                continue
+            t = time.time()
+            me["hits"] = [x for x in me["hits"] if x > t - 5] + [t]
+            if len(me["hits"]) > 50:
+                continue
+            try:
+                m = json.loads(msg.data)
+                if isinstance(m, dict):
+                    await handle(ws, me, m, ip)
+            except Exception as e:
+                log(f"!! ws error: {e!r}")
+    finally:
+        room = ROOMS.get(me.get("room"))
+        if room:
+            room.socks.pop(ws, None)
+            pid = me.get("pid")
+            if pid in room.players and not any(v.get("pid") == pid for v in room.socks.values()):
+                room.players[pid]["online"] = False
+                await broadcast(room)
+    return ws
+
+
+async def ticker():
+    while True:
+        await asyncio.sleep(0.05 if FAST else 0.25)
+        t = time.time()
+        for code, room in list(ROOMS.items()):
+            try:
+                if t - room.touched > 5 * 3600:
+                    ROOMS.pop(code, None)
+                    continue
+                go = (room.deadline and t >= room.deadline) or (room.wait_from and t - room.wait_from > (0.2 if FAST else 1.2))
+                if go:
+                    room.advance()
+                    await broadcast(room)
+            except Exception as e:
+                log(f"!! ticker error in {code}: {e!r}")
+
+
+async def health(request):
+    resp = web.json_response(dict(ok=True, game="SCODE Party", version=VERSION, rooms=len(ROOMS)))
+    o = request.headers.get("Origin", "")
+    if o in ALLOWED_ORIGINS:
+        resp.headers["Access-Control-Allow-Origin"] = o
+    return resp
+
+
+async def main():
+    app = web.Application()
+    app.router.add_get("/ws", ws_handler)
+    app.router.add_get("/api/health", health)
+    app.router.add_get("/", health)
+    runner = web.AppRunner(app, access_log=None)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", PORT).start()
+    log(f"SCODE Party server {VERSION} running on port {PORT}")
+    asyncio.create_task(ticker())
+    await asyncio.Event().wait()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
