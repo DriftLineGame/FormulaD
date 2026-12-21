@@ -1,16 +1,16 @@
 """SCODE Wordy: a card word game for the TV + phones (Quiddler-style rules).
 aiohttp websocket server on 127.0.0.1:8771, reached through a Cloudflare quick tunnel (see run.py)."""
-import asyncio, json, os, random, re, secrets, string, time
+import asyncio, base64, json, os, random, re, secrets, string, time
 from collections import Counter
 from aiohttp import web, WSMsgType
 
-VERSION = "1.0"
+VERSION = "2.0"
 PORT = 8771
 FAST = os.environ.get("WORDY_FAST") == "1"
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,14}$")
 AVATARS = ["🦊", "🐸", "🐼", "🦁", "🐙", "🦄", "🐵", "🐧", "🐯", "🐻", "🐨", "🦖", "🐷", "🐔", "🦉", "🐢", "👽", "🤖", "👻", "🎃", "🤠", "🧙", "🦸", "🧛"]
-COLORS = ["#e3262e", "#2f6fe0", "#2fa65a", "#f2a900", "#8e44c9", "#ff7a1a", "#e0457b", "#18a5b8"]
+COLORS = ["#ff4d5e", "#1f8bff", "#2fd37a", "#ffc94a", "#3fd5ff", "#ff8a2b", "#ff6fb1", "#b8f03a"]
 ROUNDS = 8
 MAX_PLAYERS = 8
 CHALLENGE_SECS = 10
@@ -34,6 +34,7 @@ WORDS = set(WORDLIST)
 
 ROOMS = {}
 HITS = {}
+PHOTOS = {}
 
 
 def T(sec):
@@ -161,7 +162,7 @@ class Room:
         used_c = {p["color"] for p in self.players.values()}
         av = next((a for a in AVATARS if a not in used_a), random.choice(AVATARS))
         co = next((c for c in COLORS if c not in used_c), random.choice(COLORS))
-        p = dict(pid=pid, name=name, avatar=av, color=co, key=secrets.token_urlsafe(10), online=True, score=0)
+        p = dict(pid=pid, name=name, avatar=av, color=co, key=secrets.token_urlsafe(10), online=True, score=0, photo=0)
         self.players[pid] = p
         self.order.append(pid)
         return p
@@ -391,7 +392,7 @@ class Room:
         pl = []
         for pid in self.order:
             p = self.players[pid]
-            pl.append(dict(pid=pid, name=p["name"], avatar=p["avatar"], color=p["color"], score=p["score"], online=p["online"],
+            pl.append(dict(pid=pid, name=p["name"], avatar=p["avatar"], color=p["color"], score=p["score"], online=p["online"], photo=p.get("photo", 0),
                            cards=len(self.hands.get(pid, [])),
                            laid=[dict(word=w["word"], cards=[card(i) for i in w["cards"]], pts=w["pts"], status=w["status"])
                                  for w in self.laid.get(pid, [])]))
@@ -541,6 +542,22 @@ async def handle(ws, me, m, ip):
         if m.get("color") in COLORS and all(q["color"] != m["color"] for q in room.players.values() if q is not p):
             p["color"] = m["color"]
         return await broadcast(room)
+    if t == "photo":                                       # profile photo (small JPEG made on the phone)
+        d = str(m.get("data", ""))
+        if d.startswith("data:image/jpeg;base64,") and len(d) < 90000:
+            try:
+                raw = base64.b64decode(d.split(",", 1)[1], validate=True)
+            except Exception:
+                return await send(ws, t="error", msg="That photo didn't work. Try another.")
+            if raw[:2] == b"\xff\xd8":
+                PHOTOS[(room.code, pid)] = raw
+                p["photo"] = p.get("photo", 0) + 1
+                return await broadcast(room)
+        return await send(ws, t="error", msg="That photo didn't work. Try another.")
+    if t == "photo_clear":
+        PHOTOS.pop((room.code, pid), None)
+        p["photo"] = 0
+        return await broadcast(room)
     if t == "order":                                       # the player rearranged their hand
         ids = m.get("ids")
         if isinstance(ids, list) and sorted(ids) == sorted(room.hands.get(pid, [])):
@@ -610,7 +627,7 @@ async def ws_handler(request):
     ip = request.headers.get("CF-Connecting-IP") or request.remote or "?"
     if not rate_ok(ip + "|ws", 60):
         return web.Response(status=429, text="Slow down")
-    ws = web.WebSocketResponse(heartbeat=25, max_msg_size=64 * 1024)
+    ws = web.WebSocketResponse(heartbeat=25, max_msg_size=160 * 1024)
     await ws.prepare(request)
     me = dict(room=None, role=None, pid=None, hits=[])
     try:
@@ -650,6 +667,8 @@ async def ticker():
             try:
                 if t - room.touched > 6 * 3600:
                     ROOMS.pop(code, None)
+                    for k in [k for k in PHOTOS if k[0] == code]:
+                        PHOTOS.pop(k, None)
                     continue
                 go = room.deadline and t >= room.deadline
                 if room.phase == "play" and room.order:
@@ -661,6 +680,13 @@ async def ticker():
                     await broadcast(room)
             except Exception as e:
                 log(f"!! ticker error in {code}: {e!r}")
+
+
+async def photo(request):
+    raw = PHOTOS.get((request.match_info["code"], request.match_info["pid"]))
+    if not raw:
+        return web.Response(status=404)
+    return web.Response(body=raw, content_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
 
 
 async def health(request):
@@ -675,6 +701,7 @@ async def main():
     app = web.Application()
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/api/health", health)
+    app.router.add_get("/photo/{code}/{pid}", photo)
     app.router.add_get("/", health)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
