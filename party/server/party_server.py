@@ -8,7 +8,7 @@ import prompts3 as P3
 import prompts4 as P4
 import math
 
-VERSION = "2.0"
+VERSION = "2.1"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -126,12 +126,12 @@ class Room:
         self.g = dict(round=0)
         if game == "mlt":
             self.g["rounds"] = 7
-            tw = ["", "", "exposed", "", "least", "", "double_exposed"]
+            tw = ["", "duel", "exposed", "", "least", "duel", "double_exposed"]
             self.g["twists"] = tw
         elif game == "quip":
             self.g["rounds"] = 2
         elif game == "imp":
-            self.g["rounds"] = 4
+            self.g["rounds"] = 5
         elif game == "wave":
             order = self.active()
             random.shuffle(order)
@@ -231,7 +231,10 @@ class Room:
         q = self.pick(P.MLT, "mlt")[0]
         if "least" in tw:
             q = q.replace("most likely", "LEAST likely")
-        g.update(q=q, twist=tw, votes={}, result=None)
+        duel = random.sample(self.active(), 2) if "duel" in tw and len(self.active()) >= 3 else None
+        if "duel" in tw and not duel:
+            tw = ""
+        g.update(q=q, twist=tw, votes={}, result=None, duel=duel)
         self.set_phase("mlt_q", 22)
 
     def mlt_inputs_done(self):
@@ -241,7 +244,7 @@ class Room:
         g = self.g
         for pid in self.active():                       # bots vote at random
             if self.players[pid]["bot"] and pid not in g["votes"]:
-                g["votes"][pid] = random.choice(self.active())
+                g["votes"][pid] = random.choice(g["duel"] or self.active())
         tally = {}
         for v, t in g["votes"].items():
             tally[t] = tally.get(t, 0) + 1
@@ -276,7 +279,13 @@ class Room:
             g["m"] = 0
             self.set_phase("quip_w", 80)
         else:
-            g["final"] = self.pick(P.FINAL_QUIPS, "final")[0]
+            if random.random() < .5:
+                letters = "".join(random.choice("ABCDEFGHIJKLMNOPRSTW") for _ in range(3))
+                g["final"] = f"What does {'.'.join(letters)}. stand for?"
+                g["acro"] = letters
+            else:
+                g["final"] = self.pick(P.FINAL_QUIPS, "final")[0]
+                g["acro"] = None
             g["fans"] = {}
             g["fvotes"] = {}
             self.set_phase("quip_fw", 55)
@@ -389,25 +398,32 @@ class Room:
         words = P.IMPOSTER[cat]
         word, alt = random.sample(words, 2)
         r = g["round"]
-        mode = "classic"
-        if r == 2:
-            mode = "undercover"           # the odd one out gets a different word and doesn't know it
-        elif r == 3 and len(pl) >= 6:
-            mode = "double"
-        elif r == 4:
-            mode = "silent"               # clues must be acted out, no words
+        mode = ["classic", "written", "undercover", "double" if len(pl) >= 6 else "written", "silent"][(r - 1) % 5]
         n_imp = 2 if mode == "double" else 1
         imps = random.sample(pl, min(n_imp, max(1, len(pl) - 2)))
         first = random.choice(pl)
         start = pl.index(first)
         talk_order = pl[start:] + pl[:start]
-        g.update(cat=cat, word=word, alt=alt, mode=mode, imps=imps, order=talk_order, votes={}, res=None, guess=None,
+        g.update(cat=cat, word=word, alt=alt, mode=mode, imps=imps, order=talk_order, votes={}, res=None, guess=None, clues={}, words=words,
                  options=random.sample([w for w in words if w != word], min(7, len(words) - 1)) + [word])
         random.shuffle(g["options"])
         self.set_phase("imp_show", 10)
 
     def after_imp_show(self):
+        if self.g["mode"] == "written":
+            return self.set_phase("imp_write", 35)
         self.set_phase("imp_talk", min(110, 18 + 11 * len(self.active())))
+
+    def after_imp_write(self):
+        g = self.g
+        for pid in self.active():
+            if self.players[pid]["bot"] and pid not in g["clues"]:
+                pool = [w for w in g["words"] if w not in (g["word"],)]
+                g["clues"][pid] = random.choice(pool).split()[0]
+        self.set_phase("imp_clues", 14 + 2.2 * len(self.active()))
+
+    def after_imp_clues(self):
+        self.set_phase("imp_vote", 25)
 
     def after_imp_talk(self):
         self.set_phase("imp_vote", 25)
@@ -415,6 +431,8 @@ class Room:
     def imp_inputs_done(self):
         if self.phase == "imp_vote":
             return all(p in self.g["votes"] for p in self.humans())
+        if self.phase == "imp_write":
+            return all(p in self.g["clues"] for p in self.humans())
         if self.phase == "imp_guess":
             return self.g.get("guess") is not None or all(self.players[p]["bot"] for p in self.g["caught"])
         return False
@@ -440,7 +458,7 @@ class Room:
                 self.stat(i, "escaped")
         g["res"] = dict(tally=tally, accused=accused, caught=caught, votes=dict(g["votes"]))
         g["caught"] = caught
-        self.set_phase("imp_r", 9)
+        self.set_phase("imp_r", 11 + .45 * len(g["votes"]))
 
     def after_imp_r(self):
         g = self.g
@@ -662,7 +680,7 @@ class Room:
         g = self.g
         fact, truth = self.pick(P2.FIB, "fib")[0]
         kind = g["kinds"][g["round"] - 1]
-        g.update(fact=fact, truth=truth, lies={}, votes={}, opts=None, res=None, mult=2 if kind == "double" else 1, kind=kind)
+        g.update(fact=fact, truth=truth, lies={}, votes={}, likes={}, opts=None, res=None, mult=2 if kind == "double" else 1, kind=kind)
         self.set_phase("fib_w", 22 if kind == "speed" else 50)
 
     def fib_inputs_done(self):
@@ -700,6 +718,10 @@ class Room:
             if self.players[pid]["bot"] and pid not in g["votes"]:
                 ok = [x["i"] for x in g["opts"] if pid not in x["authors"]]
                 g["votes"][pid] = random.choice(ok)
+                if random.random() < .35:
+                    lk = [x["i"] for x in g["opts"] if not x["truth"] and pid not in x["authors"]]
+                    if lk:
+                        g["likes"][pid] = {random.choice(lk)}
         m = g["mult"]
         for x in g["opts"]:
             x["pickers"] = [v for v, i in g["votes"].items() if i == x["i"]]
@@ -715,7 +737,12 @@ class Room:
                 for a in x["authors"]:
                     self.award(a, 100 * m * len([v for v in x["pickers"] if v != a]))
                     self.stat(a, "fooled", len([v for v in x["pickers"] if v != a]))
-        lies = sorted([x for x in g["opts"] if not x["truth"] and x["pickers"]], key=lambda x: len(x["pickers"]))
+        for x in g["opts"]:
+            x["likes"] = sum(1 for v, st_ in g["likes"].items() if x["i"] in st_ and v not in x["authors"])
+            if x["likes"] and not x["truth"]:
+                for a in x["authors"]:
+                    self.award(a, 50 * x["likes"])
+        lies = sorted([x for x in g["opts"] if not x["truth"] and (x["pickers"] or x["likes"])], key=lambda x: len(x["pickers"]))
         g["reveal"] = [x["i"] for x in lies] + [next(x["i"] for x in g["opts"] if x["truth"])]
         self.set_phase("fib_r", 3 + 3.2 * (len(g["reveal"]) - 1) + 6)
 
@@ -762,7 +789,7 @@ class Room:
             st["round"] = g.get("round")
             st["rounds"] = g.get("rounds")
         if self.game == "mlt" and ph in ("mlt_q", "mlt_r"):
-            st["mlt"] = dict(q=g["q"], twist=g["twist"], voted=sorted(g["votes"]), result=g["result"] if ph == "mlt_r" else None)
+            st["mlt"] = dict(q=g["q"], twist=g["twist"], duel=g.get("duel"), voted=sorted(g["votes"]), result=g["result"] if ph == "mlt_r" else None)
         if self.game == "quip":
             if ph == "quip_w":
                 done = [pid for pid in self.active() if all(pid in m["ans"] for m in self.quip_my_prompts(pid))]
@@ -780,16 +807,18 @@ class Room:
             elif ph == "quip_break":
                 st["quip"] = dict(next=g["round"] + 1)
             elif ph == "quip_fw":
-                st["quip"] = dict(final=g["final"], done=sorted(g["fans"]))
+                st["quip"] = dict(final=g["final"], acro=g.get("acro"), done=sorted(g["fans"]))
             elif ph in ("quip_fv", "quip_fr"):
-                q = dict(final=g["final"], answers=[dict(i=i, text=g["fans"][pid]) for i, pid in enumerate(g["forder"])], voted=sorted(g["fvotes"]))
+                q = dict(final=g["final"], acro=g.get("acro"), answers=[dict(i=i, text=g["fans"][pid]) for i, pid in enumerate(g["forder"])], voted=sorted(g["fvotes"]))
                 if ph == "quip_fr":
                     q["authors"] = g["forder"]
                     q["tally"] = g["fres"]["tally"]
                     q["winners"] = g["fres"]["winners"]
                 st["quip"] = q
         if self.game == "imp" and ph.startswith("imp_"):
-            i = dict(cat=g["cat"], mode=g["mode"], order=g["order"], voted=sorted(g["votes"]), n_imps=len(g["imps"]))
+            i = dict(cat=g["cat"], mode=g["mode"], order=g["order"], voted=sorted(g["votes"]), n_imps=len(g["imps"]), wrote=sorted(g["clues"]))
+            if g["mode"] == "written" and ph not in ("imp_show", "imp_write"):
+                i["clues"] = g["clues"]
             if ph in ("imp_r", "imp_guess", "imp_gr"):
                 i.update(res=g["res"], imps=g["imps"], word=g["word"], alt=g["alt"] if g["mode"] == "undercover" else None, mode=g["mode"])
             if ph in ("imp_guess", "imp_gr"):
@@ -828,7 +857,7 @@ class Room:
                 f["opts"] = [dict(i=x["i"], text=x["text"]) for x in g["opts"]]
                 f["voted"] = sorted(g["votes"])
             if ph == "fib_r":
-                f["opts"] = [dict(i=x["i"], text=x["text"], truth=x["truth"], authors=x["authors"], pickers=x["pickers"]) for x in g["opts"]]
+                f["opts"] = [dict(i=x["i"], text=x["text"], truth=x["truth"], authors=x["authors"], pickers=x["pickers"], likes=x.get("likes", 0)) for x in g["opts"]]
                 f["reveal"] = g["reveal"]
                 f["truth"] = g["truth"]
             st["fib"] = f
@@ -890,6 +919,9 @@ class Room:
             if ph == "fib_v":
                 you["mine"] = [x["i"] for x in g["opts"] if pid in x["authors"]]
                 you["voted"] = g["votes"].get(pid)
+                you["likes"] = sorted(g["likes"].get(pid, ()))
+        if self.game == "imp" and ph == "imp_write":
+            you["clue"] = g["clues"].get(pid)
         return you
 
 
@@ -1058,7 +1090,7 @@ async def handle(ws, me, m, ip):
         return                  # joined mid-game: plays from the next game
 
     changed = False
-    if ph == "mlt_q" and t == "vote" and m.get("pid") in room.players:
+    if ph == "mlt_q" and t == "vote" and m.get("pid") in room.players and (not g.get("duel") or m["pid"] in g["duel"]):
         g["votes"][pid] = m["pid"]
         changed = True
     elif ph == "quip_w" and t == "answer":
@@ -1084,6 +1116,14 @@ async def handle(ws, me, m, ip):
         i = m["i"]
         if 0 <= i < len(g["forder"]) and g["forder"][i] != pid:
             g["fvotes"][pid] = g["forder"][i]
+            changed = True
+    elif ph == "imp_write" and t == "clue":
+        text = clean_text(m.get("text"), 24)
+        if text:
+            text = text.split()[0]
+            if g["mode"] == "written" and pid not in g["imps"] and room.norm(text) == room.norm(g["word"]):
+                return await send(ws, t="error", msg="Don't write the secret word itself! 🤫")
+            g["clues"][pid] = text
             changed = True
     elif ph == "imp_vote" and t == "vote" and m.get("pid") in room.players and m["pid"] != pid:
         g["votes"][pid] = m["pid"]
@@ -1137,6 +1177,13 @@ async def handle(ws, me, m, ip):
                 return await send(ws, t="error", msg="Whoa, that's actually the TRUE answer! Write a lie instead. 🤫", code="truth")
             g["lies"][pid] = text
             changed = True
+    elif ph == "fib_v" and t == "like" and isinstance(m.get("i"), int):
+        o = next((x for x in g["opts"] if x["i"] == m["i"]), None)
+        if o and pid not in o["authors"]:
+            st_ = g["likes"].setdefault(pid, set())
+            st_.symmetric_difference_update({m["i"]})
+            await broadcast(room)
+        return
     elif ph == "fib_v" and t == "vote" and isinstance(m.get("i"), int):
         o = next((x for x in g["opts"] if x["i"] == m["i"]), None)
         if o and pid not in o["authors"]:

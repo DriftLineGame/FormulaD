@@ -386,3 +386,36 @@ body.tv[data-ph="lobby"] .brand, body.tv[data-ph="menu"] .brand{ display:none; }
 .pdisplay{ margin:.7rem 0; background:var(--ink); color:var(--yel); border-radius:14px; padding:.5rem 1rem; display:flex; align-items:baseline; justify-content:space-between; font-family:var(--font); } .pdisplay b{ font-size:2.3rem; font-weight:900; } .pdisplay small{ color:#fff; opacity:.6; font-weight:800; }
 .keypad{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:.6rem; }
 .keypad button{ font:900 1.5rem var(--font); padding:.55rem 0; background:#fff; border:3px solid var(--ink); border-radius:12px; box-shadow:0 3px 0 var(--ink); color:var(--ink); } .keypad button:active{ transform:translateY(3px); box-shadow:none; }
+
+/* ===== v2.0 stage 3 ===== */
+.duel{ display:flex; align-items:center; justify-content:center; gap:4vw; margin:1.4vw 0; }
+.dside{ display:grid; justify-items:center; gap:.6vw; animation:dslide .7s cubic-bezier(.2,1.4,.4,1) both; }
+.dside.L{ --dx:-30vw; } .dside.R{ --dx:30vw; animation-delay:.15s; }
+.dside .av.huge{ width:12vw; height:12vw; font-size:6vw; border:.4vw solid var(--c); box-shadow:.4vw .4vw 0 var(--ink); }
+.dside b{ font:900 2.4vw var(--font); color:#fff; -webkit-text-stroke:.15vw var(--ink); paint-order:stroke; }
+@keyframes dslide{ from{ transform:translateX(var(--dx)) rotate(-10deg); opacity:0 } }
+.duel .vsx{ animation:pop .5s .6s cubic-bezier(.2,1.8,.4,1) both; }
+.acro{ display:flex; gap:1.6vw; justify-content:center; margin:2vw 0 1vw; }
+.acro span{ width:12vw; height:12vw; display:grid; place-items:center; font:900 8vw var(--font); background:var(--paper); border:.35vw solid var(--ink); border-radius:2vw; box-shadow:.5vw .5vw 0 var(--ink); animation:acro .6s cubic-bezier(.2,1.7,.4,1) both; }
+.acro span:nth-child(2){ background:var(--yel); } .acro span:nth-child(3){ background:#ff9ec7; }
+@keyframes acro{ from{ transform:translateY(-20vw) rotate(-20deg) } }
+.cluewall{ display:flex; flex-wrap:wrap; justify-content:center; gap:1.2vw; margin:1.4vw auto; max-width:86vw; }
+.clue{ display:grid; justify-items:center; gap:.3vw; min-width:12vw; padding:1vw 1.4vw; background:#fff; border:.22vw solid var(--ink); border-radius:1.4vw; box-shadow:.35vw .35vw 0 var(--ink); border-top:.8vw solid var(--c); }
+.clue small{ font-weight:800; font-size:1.05vw; opacity:.7; } .clue b{ font:900 2.4vw var(--font); }
+.clue.flip{ animation:cflip .6s cubic-bezier(.2,1.5,.4,1) both; } @keyframes cflip{ from{ transform:rotateY(90deg) scale(.6); opacity:0 } }
+.ivhead{ text-align:center; font-size:3.2vw; margin:.4vw 0 1vw; }
+.suspects{ display:flex; flex-wrap:wrap; justify-content:center; gap:1.2vw; max-width:90vw; margin:0 auto; }
+.sus{ position:relative; display:grid; justify-items:center; gap:.4vw; width:12.5vw; padding:1vw .6vw 1.2vw; background:#fff; border:.22vw solid var(--ink); border-radius:1.4vw; box-shadow:.35vw .35vw 0 var(--ink); transition:all .6s cubic-bezier(.2,1.4,.4,1); }
+.sus .av.huge{ width:6.5vw; height:6.5vw; font-size:3.4vw; border:.25vw solid var(--c); } .sus b{ font-size:1.4vw; }
+.vchips{ display:flex; flex-wrap:wrap; justify-content:center; gap:.2vw; min-height:2vw; } .vchips .av{ width:1.9vw; height:1.9vw; font-size:1vw; animation:pop .35s cubic-bezier(.2,1.8,.4,1); }
+.sus.dim{ opacity:.35; transform:scale(.9); filter:grayscale(.6); }
+.sus.spot{ transform:scale(1.18) translateY(-.6vw); z-index:2; box-shadow:0 0 0 .5vw var(--yel), .5vw .5vw 0 var(--ink); }
+.istamp{ position:absolute; left:50%; top:40%; transform:translate(-50%,-50%) rotate(-14deg); font:900 1.9vw var(--font); padding:.2vw .8vw; border:.3vw solid currentColor; border-radius:.6vw; background:rgba(255,255,255,.92); white-space:nowrap; animation:stampin .45s cubic-bezier(.2,1.6,.4,1) both; }
+.istamp.yes{ color:var(--bad); } .istamp.no{ color:#0f9a63; }
+@keyframes stampin{ from{ transform:translate(-50%,-50%) rotate(-14deg) scale(3); opacity:0 } }
+.impreveal{ margin-top:1.2vw; }
+.likes{ text-align:center; font-size:1.8vw; margin:.4vw 0; animation:pop .5s .8s both; } .likes b{ display:block; font-size:1.2vw; color:var(--bad); }
+.frow{ display:flex; gap:8px; align-items:stretch; } .frow > button:first-child{ flex:1; }
+.heart{ width:56px; flex:none; font-size:1.4rem; background:#fff; border:3px solid var(--ink); border-radius:14px; filter:grayscale(1); opacity:.55; box-shadow:0 3px 0 var(--ink); }
+.heart.on{ filter:none; opacity:1; background:#ffe0ea; animation:pop .35s cubic-bezier(.2,1.8,.4,1); }
+.secret.small{ height:120px; } .secret.small > div{ position:static; height:100%; box-sizing:border-box; }

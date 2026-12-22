@@ -25,7 +25,7 @@ const GAMES = {
 const KIND = {
   wave:{ live:'👀 LIVE DIAL: everyone\'s needle moves on the TV as you drag it!', sniper:'🎯 SNIPER ROUND: a tiny target worth DOUBLE', double:'⭐ FINAL ROUND: DOUBLE POINTS' },
   fib:{ stakes:'💰 HIGH STAKES: truth is +400, but falling for a lie costs −200!', speed:'⚡ SPEED ROUND: 22 seconds to lie, 15 to vote!', double:'⭐ FINAL ROUND: DOUBLE POINTS' },
-  imp:{ undercover:'🎭 UNDERCOVER: one of you has a DIFFERENT word and doesn\'t know it!', double:'👥 TWO IMPOSTERS this round, and they don\'t know each other!', silent:'🤐 SILENT ROUND: ACT OUT your clue. No words, no sounds!' },
+  imp:{ written:'✍️ WRITTEN CLUES: everyone types one word on their phone, then the TV reveals them all!', undercover:'🎭 UNDERCOVER: one of you has a DIFFERENT word and doesn\'t know it!', double:'👥 TWO IMPOSTERS this round, and they don\'t know each other!', silent:'🤐 SILENT ROUND: ACT OUT your clue. No words, no sounds!' },
 };
 KIND.scale = { double:'⭐ FINAL ROUND: DOUBLE POINTS' };
 KIND.price = { double:'⭐ FINAL ROUND: DOUBLE POINTS' };
@@ -268,8 +268,8 @@ const TV = (() => {
     }
     if(ph === 'mlt_q'){
       const m = S.mlt, tw = m.twist || '';
-      st.innerHTML = `${head('')}${tw ? `<div class="twist">${tw.includes('exposed') ? '👀 EXPOSED ROUND: everyone sees your vote' : ''}${tw.includes('double') ? ' · ⭐ DOUBLE POINTS' : ''}${tw.includes('least') ? '🔄 LEAST LIKELY round' : ''}</div>` : ''}
-        <div class="qcard pop">${esc(m.q)}</div>${timerHtml()}<div id="who"></div>`;
+      st.innerHTML = `${head('')}${tw ? `<div class="twist">${tw.includes('exposed') ? '👀 EXPOSED ROUND: everyone sees your vote' : ''}${tw.includes('double') ? ' · ⭐ DOUBLE POINTS' : ''}${tw.includes('least') ? '🔄 LEAST LIKELY round' : ''}${tw.includes('duel') ? '⚔️ HEAD TO HEAD: only these two are on the ballot!' : ''}</div>` : ''}
+        <div class="qcard pop">${esc(m.q)}</div>${m.duel ? `<div class="duel">${m.duel.map((pid, k) => { const p = P(pid); return p ? `<div class="dside ${k ? 'R' : 'L'}" style="--c:${p.color}">${av(p, 'huge')}<b>${esc(p.name)}</b></div>`.concat(k ? '' : '<span class="vsx">VS</span>') : ''; }).join('')}</div>` : ''}${timerHtml()}<div id="who"></div>`;
       if(tw) Snd.play('ding', .6);
       update(st); return;
     }
@@ -305,7 +305,7 @@ const TV = (() => {
       Snd.play('ding', .7); return;
     }
     if(ph === 'quip_fw'){
-      st.innerHTML = `${head('FINAL ROUND: everyone answers', '')}<div class="qcard pop">${esc(S.quip.final)}</div>${timerHtml()}<div id="who"></div>`;
+      st.innerHTML = `${head('FINAL ROUND: everyone answers', '')}${S.quip.acro ? `<div class="acro">${[...S.quip.acro].map((c, k) => `<span style="animation-delay:${k * .2}s">${c}</span>`).join('')}</div><p class="sub">ACRONYM ROUND: what does it stand for?</p>` : `<div class="qcard pop">${esc(S.quip.final)}</div>`}${timerHtml()}<div id="who"></div>`;
       Snd.play('start', .4); update(st); return;
     }
     if(ph === 'quip_fv' || ph === 'quip_fr'){
@@ -330,20 +330,33 @@ const TV = (() => {
           <div class="order">${i.order.map((pid, k) => { const p = P(pid); return p ? `<div class="ord" style="--c:${p.color};animation-delay:${k * .12}s"><span class="on">${k + 1}</span>${av(p)}<b>${esc(p.name)}</b></div>` : ''; }).join('')}</div>${timerHtml()}`;
         return;
       }
+      const clueWall = (anim) => `<div class="cluewall">${i.order.map((pid, k) => { const p = P(pid); return p ? `<div class="clue sticker ${anim ? 'flip' : ''}" style="--c:${p.color};animation-delay:${anim ? 1 + k * 1.6 : 0}s">${av(p)}<small>${esc(p.name)}</small><b>${esc((i.clues || {})[pid] || '…')}</b></div>` : ''; }).join('')}</div>`;
+      if(ph === 'imp_write'){
+        st.innerHTML = `${head('✍️ Write ONE word clue', `<p class="sub">Type a one-word clue about the secret word on your phone. The imposter has to bluff!</p>`)}<div class="catcard small"><small>Category</small><b>${esc(i.cat)}</b></div>${timerHtml()}<div id="who"></div>`;
+        update(st); return;
+      }
+      if(ph === 'imp_clues'){
+        st.innerHTML = `${head('The clues are in…', `<p class="sub">Which one doesn't fit? Talk it out!</p>`)}<div class="catcard small"><small>Category</small><b>${esc(i.cat)}</b></div>${clueWall(true)}${timerHtml()}`;
+        i.order.forEach((_, k) => later(1000 + k * 1600, () => Snd.tone(420 + k * 40, .12, 'triangle', .07)));
+        return;
+      }
       if(ph === 'imp_vote'){
-        st.innerHTML = `${head('Who is the imposter?', `<p class="sub">Vote on your phone. Argue out loud! ${i.n_imps > 1 ? '(There are 2!)' : ''}</p>`)}${timerHtml()}<div id="who"></div>`;
+        st.innerHTML = `${head('Who is the imposter?', `<p class="sub">Vote on your phone. Argue out loud! ${i.n_imps > 1 ? '(There are 2!)' : ''}</p>`)}${i.clues ? clueWall(false) : ''}${timerHtml()}<div id="who"></div>`;
         Snd.play('ding', .5); update(st); return;
       }
       if(ph === 'imp_r'){
-        const r = i.res, max = Math.max(1, ...Object.values(r.tally));
-        const rows = S.players.filter(p => r.tally[p.pid]).sort((a, b) => r.tally[b.pid] - r.tally[a.pid]);
-        const caught = r.caught.length > 0;
-        st.innerHTML = `${head('', '')}<div class="bars">${rows.map((p, k) => `<div class="bar" style="--c:${p.color};--w:${r.tally[p.pid] / max * 100}%;animation-delay:${.4 + k * .2}s">${av(p)}<b>${esc(p.name)}</b><i></i><span>${r.tally[p.pid]}</span></div>`).join('')}</div>
-          <div class="impreveal" style="animation-delay:2.6s"><small>The ${i.imps.length > 1 ? 'imposters were' : i.mode === 'undercover' ? 'undercover player was' : 'imposter was'}…</small>
+        const r = i.res, caught = r.caught.length > 0;
+        const sus = S.players.filter(p => !p.late), votes = Object.entries(r.votes);
+        const tV = .9 + votes.length * .4, tA = tV + .6, tR = tA + 1.6;
+        st.innerHTML = `${head('', '')}<h2 class="shout ivhead">The votes are in…</h2><div class="suspects">${sus.map(p => `<div class="sus sticker ${r.accused.includes(p.pid) ? 'acc' : ''}" data-s="${p.pid}" style="--c:${p.color}">${av(p, 'huge')}<b>${esc(p.name)}</b><div class="vchips"></div>
+            ${r.accused.includes(p.pid) ? `<div class="istamp ${i.imps.includes(p.pid) ? 'yes' : 'no'}" style="animation-delay:${tA + .3}s">${i.imps.includes(p.pid) ? (i.mode === 'undercover' ? 'UNDERCOVER!' : 'IMPOSTER!') : 'INNOCENT'}</div>` : ''}</div>`).join('')}</div>
+          <div class="impreveal" style="animation-delay:${tR}s"><small>The ${i.imps.length > 1 ? 'imposters were' : i.mode === 'undercover' ? 'undercover player was' : 'imposter was'}…</small>
             <div class="imps">${i.imps.map(pid => `<div>${av(P(pid), 'huge')}<b>${esc((P(pid) || {}).name)}</b></div>`).join('')}</div>
             <div class="verdict ${caught ? 'good' : 'bad'}">${caught ? (i.imps.length > 1 && r.caught.length < i.imps.length ? 'ONE CAUGHT!' : 'CAUGHT!') : 'ESCAPED! +300'}</div>
             <p class="sub">Secret word: <b>${esc(i.word)}</b>${i.alt ? ` · undercover word: <b>${esc(i.alt)}</b>` : ''}</p></div>`;
-        Snd.drum(2400); setTimeout(() => { Snd.play(caught ? 'cheer' : 'fail', .7); if(caught) confetti(st, 40); }, 2600);
+        votes.forEach(([v, t], k) => later(900 + k * 450, () => { const host = st.querySelector(`.sus[data-s="${t}"] .vchips`), vp = P(v); if(host && vp){ host.insertAdjacentHTML('beforeend', av(vp, 'tiny')); Snd.tone(500 + k * 25, .08, 'triangle', .06); } }));
+        later(tA * 1000, () => { st.querySelectorAll('.sus').forEach(x => x.classList.add(x.classList.contains('acc') ? 'spot' : 'dim')); Snd.drum(1100); });
+        later((tA + 1.2) * 1000, () => { Snd.play(caught ? 'cheer' : 'fail', .7); if(caught) confetti(st, 40); });
         return;
       }
       if(ph === 'imp_guess' || ph === 'imp_gr'){
@@ -482,7 +495,7 @@ const TV = (() => {
           const o = f.opts.find(x => x.i === i), last = k === f.reveal.length - 1;
           stage.innerHTML = `<div class="fbig ${o.truth ? 'truth' : ''}"><p>${esc(o.text)}</p>
             <div class="fpick">${o.pickers.map((pid, j) => `<span style="animation-delay:${.4 + j * .15}s">${av(P(pid))}</span>`).join('') || '<em>Nobody picked this…</em>'}</div>
-            <div class="stamp" style="animation-delay:${o.truth ? 1.6 : 1.3}s">${o.truth ? `THE TRUTH ✓ <small>+${(f.kind === 'stakes' ? 400 : 200) * f.mult} each</small>` : `LIE! by ${o.authors.map(a => esc((P(a) || {}).name)).join(' & ')} <small>+${100 * f.mult * o.pickers.length}${f.kind === 'stakes' ? ' · fooled −200' : ''}</small>`}</div></div>`;
+            ${o.likes && !o.truth ? `<div class="likes">${'❤️'.repeat(Math.min(o.likes, 8))}<b>+${50 * o.likes} in likes</b></div>` : ''}<div class="stamp" style="animation-delay:${o.truth ? 1.6 : 1.3}s">${o.truth ? `THE TRUTH ✓ <small>+${(f.kind === 'stakes' ? 400 : 200) * f.mult} each</small>` : `LIE! by ${o.authors.map(a => esc((P(a) || {}).name)).join(' & ')} <small>+${100 * f.mult * o.pickers.length}${f.kind === 'stakes' ? ' · fooled −200' : ''}</small>`}</div></div>`;
           Snd.tone(220, .3, 'triangle', .06);
           later(o.truth ? 1600 : 1300, () => { if(o.truth){ Snd.play('cheer', .7); confetti(st, 40); const b = st.querySelector('#ffact .blank'); if(b){ b.textContent = f.truth; b.classList.add('filled'); } } else Snd.play('fail', .45); });
         }));
@@ -539,6 +552,7 @@ const TV = (() => {
     else if(ph === 'quip_w' || ph === 'quip_fw') done = S.quip.done;
     else if(ph === 'quip_v') done = S.quip.voted.concat(S.quip.authors);
     else if(ph === 'imp_vote') done = S.imp.voted;
+    else if(ph === 'imp_write') done = S.imp.wrote;
     else if(ph === 'wave_guess') done = S.wave.guessed;
     else if(ph === 'hot_q') done = S.hot.done;
     else if(ph === 'scale_q') done = S.scale.done;
@@ -594,7 +608,7 @@ const Phone = (() => {
     const key = ph + '|' + (S.round || '') + '|' + (S.quip ? S.quip.idx : '') + '|' + JSON.stringify(y) + '|' + (S.wave ? S.wave.round : '') + '|' + p.score + '|' + p.photo + '|' + (ph === 'lobby' || ph === 'menu' ? JSON.stringify(S.players.map(q => [q.avatar, q.color])) : '');
     if(key === shown) return;
     const activeInput = document.activeElement && document.activeElement.tagName === 'TEXTAREA';
-    if(activeInput && ph === shown.split('|')[0] && (ph === 'quip_w' || ph === 'quip_fw')) return;
+    if(activeInput && ph === shown.split('|')[0] && (ph === 'quip_w' || ph === 'quip_fw' || ph === 'imp_write')) return;
     const activeField = document.activeElement && document.activeElement.tagName === 'INPUT';
     if(activeField && ph === shown.split('|')[0] && (ph === 'wave_clue' || ph === 'fib_w')) return;     // don't wipe what they're typing
     if(ph !== shown.split('|')[0] || (S.wave && !shown.includes('|' + S.wave.round))){ Phone._dv = null; Phone._sv = null; Phone._pv = ''; }
@@ -628,7 +642,7 @@ const Phone = (() => {
     if(ph === 'vote_r'){ const x = GAMES[S.vote.winner]; pb.innerHTML = look(`${x.icon} ${x.name}`, 'is up next!'); return; }
     if(ph === 'intro'){ const g = GAMES[S.game]; pb.innerHTML = `<div class="gintro" style="--c:${g.color}"><span>${g.icon}</span><h2>${g.name}</h2><p>${g.rules.map(esc).join('<br><br>')}</p></div>`; return; }
     if(ph === 'mlt_q'){
-      pb.innerHTML = `<p class="qsmall">${esc(S.mlt.q)}</p>${timer()}<div class="vlist">${S.players.filter(q => !q.late).map(q => `<button data-v="${q.pid}" class="${y.voted === q.pid ? 'sel' : ''}" style="--c:${q.color}">${av(q)}<b>${esc(q.name)}${q.pid === me ? ' (you)' : ''}</b></button>`).join('')}</div>`;
+      pb.innerHTML = `<p class="qsmall">${esc(S.mlt.q)}</p>${timer()}${S.mlt.duel ? '<p class="twist ph">⚔️ HEAD TO HEAD</p>' : ''}<div class="vlist">${S.players.filter(q => !q.late && (!S.mlt.duel || S.mlt.duel.includes(q.pid))).map(q => `<button data-v="${q.pid}" class="${y.voted === q.pid ? 'sel' : ''}" style="--c:${q.color}">${av(q)}<b>${esc(q.name)}${q.pid === me ? ' (you)' : ''}</b></button>`).join('')}</div>`;
       pb.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { Net.send({ t:'vote', pid:b.dataset.v }); tap(); });
       return;
     }
@@ -651,7 +665,7 @@ const Phone = (() => {
     }
     if(ph === 'quip_fw'){
       if(y.answered){ pb.innerHTML = look('Locked in! ✅', 'You can change it until the timer ends… just kidding, watch the TV.'); return; }
-      pb.innerHTML = `<p class="muted">FINAL ROUND</p><div class="qbig">${esc(S.quip.final)}</div>${timer()}<form id="af" class="stack"><textarea id="at" maxlength="80" rows="3" placeholder="Your answer…">${esc(draft.final || '')}</textarea><button class="btn big">Send</button></form>`;
+      pb.innerHTML = `<p class="muted">FINAL ROUND</p><div class="qbig">${esc(S.quip.final)}</div>${S.quip.acro ? '<p class="muted center">Each word starts with one of the letters, in order!</p>' : ''}${timer()}<form id="af" class="stack"><textarea id="at" maxlength="80" rows="3" placeholder="Your answer…">${esc(draft.final || '')}</textarea><button class="btn big">Send</button></form>`;
       const ta = $('#at'); ta.oninput = () => draft.final = ta.value;
       $('#af').onsubmit = e => { e.preventDefault(); const v = ta.value.trim(); if(v){ Net.send({ t:'answer', text:v }); tap(); } };
       return;
@@ -674,6 +688,15 @@ const Phone = (() => {
         sec.addEventListener('contextmenu', e => e.preventDefault());
         return;
       }
+      if(ph === 'imp_write'){
+        const imp = y.role === 'imposter';
+        pb.innerHTML = `<div class="secret open small"><div class="back ${y.role}">${imp ? `<b>🕵️ IMPOSTER</b><small>Category: ${esc(i.cat)}. Bluff a clue that fits!</small>` : `<small>Secret word</small><b>${esc(y.word || '')}</b>`}</div></div>
+          <p class="qsmall">Type ONE word clue</p>${timer()}<form id="wf" class="stack"><input id="wi" maxlength="24" autocomplete="off" placeholder="One word…" value="${esc(y.clue || draft.iclue || '')}"><button class="btn big">${y.clue ? '✓ Sent. Tap to change' : 'Send clue'}</button></form>`;
+        const wi = $('#wi'); wi.oninput = () => { wi.value = wi.value.replace(/\s/g, ''); draft.iclue = wi.value; };
+        $('#wf').onsubmit = e => { e.preventDefault(); const v = wi.value.trim(); if(v){ Net.send({ t:'clue', text:v }); wi.blur(); tap(); } };
+        return;
+      }
+      if(ph === 'imp_clues'){ pb.innerHTML = look('👀 Clues on the TV!', 'Which one doesn\'t fit?'); return; }
       if(ph === 'imp_vote'){
         pb.innerHTML = `<p class="qsmall">Who's the imposter?${i.n_imps > 1 ? ' (there are 2)' : ''}</p>${timer()}<div class="vlist">${S.players.filter(q => q.pid !== me && !q.late).map(q => `<button data-v="${q.pid}" class="${y.voted === q.pid ? 'sel' : ''}" style="--c:${q.color}">${av(q)}<b>${esc(q.name)}</b></button>`).join('')}</div>`;
         pb.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { Net.send({ t:'vote', pid:b.dataset.v }); tap(); });
@@ -797,8 +820,9 @@ const Phone = (() => {
       }
       if(ph === 'fib_v'){
         pb.innerHTML = `${kindBanner('fib', f.kind)}<p class="qsmall">Which one is the TRUTH?</p>${timer()}<div class="vlist">${f.opts.map(o => { const mine = (y.mine || []).includes(o.i);
-          return `<button data-i="${o.i}" class="${y.voted === o.i ? 'sel' : ''}" ${mine ? 'disabled' : ''}><b>${esc(o.text)}</b>${mine ? '<small>your lie</small>' : ''}</button>`; }).join('')}</div>`;
+          return `<div class="frow"><button data-i="${o.i}" class="${y.voted === o.i ? 'sel' : ''}" ${mine ? 'disabled' : ''}><b>${esc(o.text)}</b>${mine ? '<small>your lie</small>' : ''}</button>${mine ? '' : `<button class="heart ${(y.likes || []).includes(o.i) ? 'on' : ''}" data-l="${o.i}" aria-label="Like">❤️</button>`}</div>`; }).join('')}</div><p class="muted center">Tap ❤️ on lies you love. Each like gives its writer +50</p>`;
         pb.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { Net.send({ t:'vote', i:+b.dataset.i }); tap(); });
+        pb.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { Net.send({ t:'like', i:+b.dataset.l }); b.classList.toggle('on'); tap(); });
         return;
       }
       pb.innerHTML = look('👀 Look at the TV!', 'Who got fooled?'); return;
