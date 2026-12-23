@@ -8,3 +8,4 @@ server/*.db-*
 server/cloudflared.exe
 __pycache__/
 server/cloudflared.exe.part
+party/server/data/

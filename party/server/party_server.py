@@ -1,21 +1,26 @@
-"""SCODE Party: TV + phones party games (Wavelength, Fake Facts, Quip Clash, Imposter, Most Likely To).
+"""SCODE Party: TV + phones party games, 11 of them (see GAME_IDS).
 aiohttp websocket server on 127.0.0.1:8768, reached through a Cloudflare quick tunnel (see run.py)."""
 import asyncio, base64, json, os, random, re, secrets, string, time
 from aiohttp import web, WSMsgType
 import prompts as P
 import prompts2 as P2
 import prompts3 as P3
-import prompts4 as P4
 import math
+import games3 as G3
+import profiles as PROF
 
-VERSION = "2.1"
+VERSION = "3.0"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,14}$")
 AVATARS = ["🦊", "🐸", "🐼", "🦁", "🐙", "🦄", "🐵", "🐧", "🐯", "🐻", "🐨", "🦖", "🐷", "🐔", "🦉", "🐢", "👽", "🤖", "👻", "🎃", "🤠", "🧙", "🦸", "🧛"]
 COLORS = ["#ff4b3e", "#2468ff", "#19c37d", "#ffb800", "#00b8ff", "#ff7a1a", "#ff5fa2", "#12b5a3", "#8bd400", "#3b4252", "#c4562a", "#e8364f"]
-GAME_IDS = ("wave", "hot", "scale", "price", "fib", "mlt", "quip", "imp")
+GAME_IDS = ("wave", "hot", "scale", "price", "hilo", "rush", "sketch", "fib", "mlt", "quip", "imp")
+INPUT_PHASES = {"wave_clue", "wave_guess", "hot_q", "scale_q", "price_q", "hilo_q", "sketch_d", "sketch_w", "sketch_v", "fib_w", "fib_v", "mlt_q", "quip_w", "quip_v", "quip_fw", "quip_fv",
+                "imp_talk", "imp_write", "imp_vote", "imp_guess", "vote"}
+PACE = {"relaxed": 1.4, "normal": 1.0, "fast": .7}
+LENGTH = {"short": .6, "normal": 1.0, "long": 1.5}
 PHOTOS = {}
 REACTIONS = ["😂", "🔥", "😱", "👏", "💀", "😭", "🙄", "😡", "🤯", "❤️", "👀", "🎉"]
 BOT_QUIPS = ["A haunted toaster", "Grandma's secret dance moves", "Three raccoons in a trench coat", "Absolutely nothing, and that's the problem",
@@ -52,7 +57,7 @@ def clean_text(s, n=80):
     return re.sub(r"[<>]", "", s)
 
 
-class Room:
+class Room(G3.Games3):
     def __init__(self):
         self.code = "".join(random.choice("BCDFGHJKLMNPQRSTVWXZ") for _ in range(4))
         while self.code in ROOMS:
@@ -66,7 +71,11 @@ class Room:
         self.g = {}                # game state
         self.deadline = None
         self.wait_from = None      # when every input is in, move on a moment later
-        self.used = {"mlt": set(), "quip": set(), "final": set(), "imp": set(), "wave": set(), "fib": set(), "hot": set(), "scale": set(), "price": set()}
+        self.used = {"mlt": set(), "quip": set(), "final": set(), "imp": set(), "wave": set(), "fib": set(), "hot": set(), "scale": set(), "price": set(), "hilo": set(), "rush": set(), "sketch": set()}
+        self.cfg = dict(pace="normal", len="normal")
+        self.paused = None         # seconds that were left when the host paused
+        self.banned = set()        # phones the host blocked
+        self.levelups = []
         self.played = []
         self.stats = {}            # pid -> {stat: count} for end-of-night awards
         self.vote = None           # phones voting on the next game
@@ -75,13 +84,15 @@ class Room:
         self.touched = time.time()
 
     # ---------------------------------------------------------------- players
-    def add_player(self, name, bot=False):
+    def add_player(self, name, bot=False, dev=None):
         pid = secrets.token_hex(4)
         taken_a = {p["avatar"] for p in self.players.values()}
         taken_c = {p["color"] for p in self.players.values()}
         av = next((a for a in random.sample(AVATARS, len(AVATARS)) if a not in taken_a), random.choice(AVATARS))
         col = next((c for c in COLORS if c not in taken_c), random.choice(COLORS))
-        self.players[pid] = dict(pid=pid, name=name, avatar=av, color=col, score=0, online=True, bot=bot, key=secrets.token_hex(8), last=0, photo=0, wins=0)
+        self.players[pid] = dict(pid=pid, name=name, avatar=av, color=col, score=0, online=True, bot=bot, key=secrets.token_hex(8), last=0, photo=0, wins=0, dev=dev, gone=False, rp=0)
+        if dev:
+            PROF.get(dev, name)
         self.stats.setdefault(pid, {})
         self.order.append(pid)
         return self.players[pid]
@@ -101,10 +112,17 @@ class Room:
         if pid in self.players and n:
             self.players[pid]["score"] += n
             self.players[pid]["last"] += n
+            self.players[pid]["rp"] = self.players[pid].get("rp", 0) + n
 
     # ---------------------------------------------------------------- flow
     def set_phase(self, phase, secs=None):
         self.phase = phase
+        if phase in INPUT_PHASES and secs:
+            secs *= PACE[self.cfg["pace"]]
+        if phase in INPUT_PHASES or phase in ("rush_i", "intro"):
+            for q in self.players.values():
+                q["rp"] = 0                    # points from this round, for the phone's result card
+        self.paused = None
         self.deadline = time.time() + T(secs) if secs else None
         self.wait_from = None
         self.touched = time.time()
@@ -148,16 +166,52 @@ class Room:
             self.g["kinds"] = ["normal"] + mid + ["double"]
         elif game in ("scale", "price"):
             self.g["rounds"] = 6
-            self.g["kinds"] = ["normal"] * 5 + ["double"]
+            sp = "many" if game == "scale" else "cart"
+            self.g["kinds"] = ["normal", "normal", sp, "normal", sp, "double"]
+        elif game == "hilo":
+            self.g["rounds"] = 12
+        elif game == "rush":
+            self.g["rounds"] = 5
+        elif game == "sketch":
+            self.g["rounds"] = 1
         elif game == "fib":
             self.g["rounds"] = 6
             mid = ["stakes", "speed", "normal", "normal"]
             random.shuffle(mid)
             self.g["kinds"] = ["normal"] + mid + ["double"]
-        self.set_phase("intro", 26 if game == "hot" else 9)
+        self.resize()
+        self.levelups = []
+        self.set_phase("intro", 26 if game == "hot" else 10)
+
+    def resize(self):
+        """short / long games: fewer or more rounds, keeping the opener and the big finish"""
+        f, g = LENGTH[self.cfg["len"]], self.g
+        if f == 1 or self.game in ("quip", "sketch"):
+            return
+        n = max(3, round(g["rounds"] * f))
+        for k in ("kinds", "twists"):
+            if k in g:
+                a, mid, z = g[k][0], g[k][1:-1], g[k][-1]
+                while len(mid) < n - 2:
+                    mid = mid + mid
+                mid = mid[:n - 2]
+                g[k] = [a] + mid + [z]
+        g["rounds"] = n
+
+    def purge(self):
+        """players the host removed mid-game leave at the next safe moment"""
+        for pid in [p for p, q in self.players.items() if q.get("gone")]:
+            self.players.pop(pid, None)
+            self.order = [x for x in self.order if x != pid]
+            if "psychics" in self.g:
+                self.g["psychics"] = [x for x in self.g["psychics"] if x != pid] or self.active()
 
     def next_round(self):
         g = self.g
+        if self.game not in ("quip", "sketch"):
+            self.purge()
+        if not self.active():
+            return self.set_phase("menu")
         g["round"] += 1
         if g["round"] > g["rounds"] and self.game != "quip":
             return self.end_game()
@@ -170,7 +224,20 @@ class Room:
         for p in self.last_winners:
             self.players[p]["wins"] += 1
             self.stat(p, "wins")
-        self.set_phase("scores", 14)
+        self.levelups = []
+        for pid in self.active():
+            p = self.players[pid]
+            p["xp"] = None
+            if p.get("dev") and not p["gone"]:
+                r = PROF.finish_game(p["dev"], p["last"], pid in self.last_winners, self.stats.get(pid, {}).get("bulls", 0) - p.get("bulls0", 0))
+                p["bulls0"] = self.stats.get(pid, {}).get("bulls", 0)
+                if r:
+                    p["xp"] = r[0]
+                    if r[2] > r[1]:
+                        self.levelups.append(dict(pid=pid, lv=r[2], title=PROF.title(r[2])))
+        PROF.save()
+        self.purge()
+        self.set_phase("scores", 18)
 
     def start_vote(self):
         """Phones vote on the next game: 3 choices, games not played yet first."""
@@ -203,7 +270,8 @@ class Room:
                 ("truths", "Truth Seeker", "🔍", "truths found"), ("quipvotes", "Comedian", "🎤", "votes for answers"), ("caught", "Detective", "🕵️", "imposters caught"),
                 ("escaped", "Smooth Criminal", "🦹", "escapes as imposter"), ("mltpick", "Everybody's Pick", "👉", "times the crowd picked them"),
                 ("sweeps", "Clean Sweeper", "🧹", "clean sweeps"), ("spicy", "Hot Head", "🌶️", "spiciest takes"),
-                ("scales", "Eagle Eye", "📏", "spot-on scale guesses"), ("prices", "Bargain Hunter", "🏷️", "spot-on prices")]
+                ("scales", "Eagle Eye", "📏", "spot-on scale guesses"), ("prices", "Bargain Hunter", "🏷️", "spot-on prices"),
+                ("rushwins", "Lightning Hands", "⚡", "mini-game wins"), ("artist", "Picasso", "🎨", "drawings guessed right"), ("laststand", "Last One Standing", "🏔️", "survivor wins")]
         out = []
         for key, title, icon, unit in defs:
             best = max(((self.stats.get(p, {}).get(key, 0), p) for p in self.active()), default=(0, None))
@@ -593,82 +661,6 @@ class Room:
     def after_hot_r(self):
         self.next_round()
 
-    # ================================================================ Scale It
-    def scale_round(self):
-        g = self.g
-        objs = P4.OBJECTS
-        for _ in range(400):
-            t, r = random.sample(objs, 2)
-            ratio = t[2] / r[2]
-            if 1 / 40 <= ratio <= 40 and abs(math.log10(ratio)) >= .3 and (t[1], r[1]) not in self.used["scale"]:
-                break
-        self.used["scale"].add((t[1], r[1]))
-        lr = math.log10(ratio)
-        c = lr + random.uniform(-.6, .6)
-        g.update(tgt=t, ref=r, ratio=ratio, lo=c - 1.3, hi=c + 1.3, guesses={}, pts=None, kind=g["kinds"][g["round"] - 1])
-        self.set_phase("scale_q", 40)
-
-    def scale_inputs_done(self):
-        return self.phase == "scale_q" and all(p in self.g["guesses"] for p in self.humans())
-
-    def after_scale_q(self):
-        g = self.g
-        lr = math.log10(g["ratio"])
-        for pid in self.active():
-            if self.players[pid]["bot"] and pid not in g["guesses"]:
-                g["guesses"][pid] = 10 ** max(g["lo"], min(g["hi"], lr + random.gauss(0, .2)))
-        mult = 2 if g["kind"] == "double" else 1
-        pts = {}
-        for pid, v in g["guesses"].items():
-            e = abs(math.log10(v) - lr)
-            pts[pid] = (200 if e <= .05 else 120 if e <= .12 else 60 if e <= .25 else 25 if e <= .4 else 0) * mult
-            if e <= .05:
-                self.stat(pid, "scales")
-            self.award(pid, pts[pid])
-        g["pts"] = pts
-        self.set_phase("scale_r", 11 + min(len(pts), 12) * .5)
-
-    def after_scale_r(self):
-        self.next_round()
-
-    # ================================================================ Price Check
-    def price_round(self):
-        g = self.g
-        item = self.pick(P4.PRODUCTS, "price")[0]
-        g.update(item=item, guesses={}, res=None, kind=g["kinds"][g["round"] - 1])
-        self.set_phase("price_q", 35)
-
-    def price_inputs_done(self):
-        return self.phase == "price_q" and all(p in self.g["guesses"] for p in self.humans())
-
-    def after_price_q(self):
-        g = self.g
-        t = g["item"][3]
-        for pid in self.active():
-            if self.players[pid]["bot"] and pid not in g["guesses"]:
-                g["guesses"][pid] = round(t * math.exp(random.gauss(0, .45)), 2)
-        mult = 2 if g["kind"] == "double" else 1
-        pts = {}
-        for pid, v in g["guesses"].items():
-            e = abs(v - t) / t
-            pts[pid] = (200 if e <= .05 else 120 if e <= .15 else 60 if e <= .3 else 0) * mult
-            if e <= .05:
-                self.stat(pid, "prices")
-        under = {p: v for p, v in g["guesses"].items() if v <= t}
-        best = []
-        if under:
-            top = max(under.values())
-            best = [p for p, v in under.items() if v == top]
-            for p in best:
-                pts[p] += 100 * mult
-        for pid, n in pts.items():
-            self.award(pid, n)
-        g["res"] = dict(pts=pts, best=best)
-        self.set_phase("price_r", 11 + min(len(pts), 12) * .6)
-
-    def after_price_r(self):
-        self.next_round()
-
     # ================================================================ Fake Facts
     @staticmethod
     def norm(s):
@@ -763,22 +755,21 @@ class Room:
             return self.fib_inputs_done()
         if self.game == "hot":
             return self.hot_inputs_done()
-        if self.game == "scale":
-            return self.scale_inputs_done()
-        if self.game == "price":
-            return self.price_inputs_done()
+        if self.game in ("scale", "price", "hilo", "rush", "sketch"):
+            return getattr(self, f"{self.game}_inputs_done")()
         return False
 
     def pub_players(self):
         return [dict(pid=p["pid"], name=p["name"], avatar=p["avatar"], color=p["color"], score=p["score"], last=p["last"],
-                     online=p["online"], bot=p["bot"], late=bool(p.get("late")), photo=p.get("photo", 0), wins=p.get("wins", 0))
+                     online=p["online"], bot=p["bot"], late=bool(p.get("late")), photo=p.get("photo", 0), wins=p.get("wins", 0), gone=p.get("gone", False),
+                     lv=(PROF.card(p.get("dev")) or {}).get("lv"))
                 for pid in self.order if (p := self.players.get(pid))]
 
     def public(self):
         g = self.g
         st = dict(code=self.code, version=VERSION, phase=self.phase, game=self.game, players=self.pub_players(),
                   deadline=int(self.deadline * 1000) if self.deadline else None, now=now_ms(), played=self.played,
-                  reactions=REACTIONS, avatars=AVATARS, colors=COLORS, night=self.night, winners=self.last_winners)
+                  reactions=REACTIONS, avatars=AVATARS, colors=COLORS, night=self.night, winners=self.last_winners, cfg=self.cfg, paused=self.paused is not None, levelups=self.levelups if self.phase == "scores" else [])
         ph = self.phase
         if ph in ("vote", "vote_r") and self.vote:
             st["vote"] = dict(opts=self.vote["opts"], voted=sorted(self.vote["votes"]), tally=self.vote.get("tally") if ph == "vote_r" else None,
@@ -839,18 +830,7 @@ class Room:
             if ph == "hot_r":
                 h.update(ops=g["ops"], gs=g["gs"], res=g["res"])
             st["hot"] = h
-        if self.game == "scale" and ph.startswith("scale_"):
-            t, r = g["tgt"], g["ref"]
-            sc = dict(tgt=dict(e=t[0], name=t[1], dim=t[3]), ref=dict(e=r[0], name=r[1], m=r[2], dim=r[3]), lo=g["lo"], hi=g["hi"], kind=g["kind"], done=sorted(g["guesses"]))
-            if ph == "scale_r":
-                sc.update(ratio=g["ratio"], m=t[2], guesses=g["guesses"], pts=g["pts"])
-            st["scale"] = sc
-        if self.game == "price" and ph.startswith("price_"):
-            it = g["item"]
-            pr = dict(e=it[0], name=it[1], detail=it[2], kind=g["kind"], done=sorted(g["guesses"]))
-            if ph == "price_r":
-                pr.update(price=it[3], guesses=g["guesses"], res=g["res"])
-            st["price"] = pr
+        self.public3(st)
         if self.game == "fib" and ph.startswith("fib_"):
             f = dict(fact=g["fact"], mult=g["mult"], kind=g["kind"], done=sorted(g["lies"]))
             if ph in ("fib_v", "fib_r"):
@@ -865,7 +845,8 @@ class Room:
 
     def private(self, pid):
         g, ph = self.g, self.phase
-        you = dict(pid=pid)
+        p = self.players[pid]
+        you = dict(pid=pid, rp=p.get("rp", 0), prof=PROF.card(p.get("dev")), xp=p.get("xp"), late=bool(p.get("late")))
         if ph == "vote" and self.vote:
             you["gvote"] = self.vote["votes"].get(pid)
         if self.game == "mlt" and ph == "mlt_q":
@@ -910,10 +891,8 @@ class Room:
             you["o"] = g["ops"].get(pid)
             you["g"] = g["gs"].get(pid)
             you["target"] = pid == g["target"]
-        if self.game == "scale" and ph == "scale_q":
-            you["guess"] = g["guesses"].get(pid)
-        if self.game == "price" and ph == "price_q":
-            you["guess"] = g["guesses"].get(pid)
+        if self.game in ("scale", "price", "hilo", "rush", "sketch"):
+            self.private3(pid, you)
         if self.game == "fib" and ph in ("fib_w", "fib_v"):
             you["lie"] = g["lies"].get(pid)
             if ph == "fib_v":
@@ -971,13 +950,28 @@ async def handle(ws, me, m, ip):
         if not rate_ok(ip + "|join", 15):
             return await send(ws, t="error", msg="Too many tries. Wait a moment.")
         name = clean_text(m.get("name"), 14)
+        dev = PROF.key(m.get("dev"))
+        if dev and dev in room.banned:
+            return await send(ws, t="error", msg="The host has blocked this phone from the room.", code="blocked")
+        old = next((q for q in room.players.values() if dev and q.get("dev") == dev and not q["gone"]), None)
+        if old and not old["online"]:                      # same phone coming back: give them their seat and score
+            old.update(online=True, name=name if not any(q is not old and q["name"].lower() == name.lower() for q in room.players.values()) else old["name"])
+            old.pop("off_since", None)
+            if old.get("auto"):
+                old.update(bot=False, auto=False)
+            me.update(room=code, role="player", pid=old["pid"])
+            room.socks[ws] = dict(role="player", pid=old["pid"])
+            await send(ws, t="joined", code=code, pid=old["pid"], key=old["key"])
+            return await broadcast(room)
+        if old:
+            dev = None                                         # two tabs on one phone: the second plays without a profile
         if not name or not NAME_RE.match(name):
             return await send(ws, t="error", msg="Pick a name (up to 14 letters).")
         if len(room.players) >= 12:
             return await send(ws, t="error", msg="This room is full (12 players).")
         if any(p["name"].lower() == name.lower() for p in room.players.values()):
             return await send(ws, t="error", msg="Someone already has that name.")
-        p = room.add_player(name)
+        p = room.add_player(name, dev=dev)
         if room.phase not in ("lobby", "menu"):
             p["late"] = True
         me.update(room=code, role="player", pid=p["pid"])
@@ -986,7 +980,7 @@ async def handle(ws, me, m, ip):
         return await broadcast(room)
     if t == "rejoin":
         p = room.players.get(str(m.get("pid")))
-        if not p or not secrets.compare_digest(str(m.get("key", "")), p["key"]):
+        if not p or p["gone"] or not secrets.compare_digest(str(m.get("key", "")), p["key"]):
             return await send(ws, t="error", msg="Couldn't rejoin. Join again with the code.", code="norejoin")
         p["online"] = True
         p.pop("off_since", None)
@@ -1004,6 +998,24 @@ async def handle(ws, me, m, ip):
     g, ph = room.g, room.phase
 
     if is_host:
+        if t == "pause" and room.phase not in ("lobby", "menu", "podium"):
+            now = time.time()
+            if room.paused is None and room.deadline:
+                room.paused, room.deadline, room.wait_from = max(1, room.deadline - now), None, None
+            elif room.paused is not None:
+                room.deadline, room.paused = now + room.paused, None
+                if room.inputs_done():
+                    room.wait_from = now
+            return await broadcast(room)
+        if t == "cfg":
+            if m.get("pace") in PACE:
+                room.cfg["pace"] = m["pace"]
+            if m.get("len") in LENGTH:
+                room.cfg["len"] = m["len"]
+            return await broadcast(room)
+        if t == "unblock":
+            room.banned.clear()
+            return await broadcast(room)
         if t == "night":
             room.night = bool(m.get("on"))
             return await broadcast(room)
@@ -1020,9 +1032,11 @@ async def handle(ws, me, m, ip):
             log(f"Room {code}: {m['game']} with {len(room.active())} players")
             return await broadcast(room)
         if t == "skip" and ph not in ("lobby", "menu"):
+            room.paused = None
             room.advance()
             return await broadcast(room)
         if t == "menu":
+            room.purge()
             room.set_phase("menu")
             room.game = None
             return await broadcast(room)
@@ -1036,12 +1050,22 @@ async def handle(ws, me, m, ip):
             room.played = []
             return await broadcast(room)
         if t == "kick":
-            q = room.players.pop(str(m.get("pid")), None)
-            if q:
-                room.order = [x for x in room.order if x != q["pid"]]
-                for w, info in list(room.socks.items()):
-                    if info.get("pid") == q["pid"]:
-                        await send(w, t="kicked")
+            q = room.players.get(str(m.get("pid")))
+            if not q:
+                return
+            if m.get("block") and q.get("dev"):
+                room.banned.add(q["dev"])
+            for w, info in list(room.socks.items()):
+                if info.get("pid") == q["pid"]:
+                    await send(w, t="kicked", block=bool(m.get("block")))
+                    room.socks.pop(w, None)
+            q.update(gone=True, bot=True, online=False)           # mid-game a bot finishes the round so nothing breaks
+            q.pop("off_since", None)
+            log(f"Room {code}: host removed {q['name']}")
+            if room.phase in ("lobby", "menu", "podium", "scores", "vote", "vote_r", "intro"):
+                room.purge()
+            elif room.inputs_done() and room.wait_from is None:
+                room.wait_from = time.time()
             return await broadcast(room)
         if t == "addbot" and len(room.players) < 12 and ph in ("lobby", "menu"):
             n = sum(1 for q in room.players.values() if q["bot"]) + 1
@@ -1049,8 +1073,15 @@ async def handle(ws, me, m, ip):
             return await broadcast(room)
         return
 
-    if not p:
+    if not p or p.get("gone"):
         return
+    if t == "rename" and ph in ("lobby", "menu", "scores", "podium"):
+        nm = clean_text(m.get("name"), 14)
+        if nm and NAME_RE.match(nm) and not any(q["name"].lower() == nm.lower() and q["pid"] != pid for q in room.players.values()):
+            p["name"] = nm
+            PROF.get(p.get("dev"), nm)
+            return await broadcast(room)
+        return await send(ws, t="error", msg="That name is taken or won't work. Try another.")
     if t == "profile" and ph in ("lobby", "menu"):
         if m.get("avatar") in AVATARS and not any(q["avatar"] == m["avatar"] and q["pid"] != pid for q in room.players.values()):
             p["avatar"] = m["avatar"]
@@ -1089,6 +1120,8 @@ async def handle(ws, me, m, ip):
     if p.get("late") and ph not in ("lobby", "menu", "scores", "podium", "intro"):
         return                  # joined mid-game: plays from the next game
 
+    if room.paused is not None:
+        return await send(ws, t="error", msg="The game is paused. Hang on!")
     changed = False
     if ph == "mlt_q" and t == "vote" and m.get("pid") in room.players and (not g.get("duel") or m["pid"] in g["duel"]):
         g["votes"][pid] = m["pid"]
@@ -1160,16 +1193,16 @@ async def handle(ws, me, m, ip):
     elif ph == "wave_guess" and t == "dial" and pid != g["psychic"] and isinstance(m.get("v"), (int, float)):
         g["guesses"][pid] = max(0, min(100, round(float(m["v"]), 1)))
         changed = True
-    elif ph == "scale_q" and t == "scale" and isinstance(m.get("v"), (int, float)):
-        v = float(m["v"])
-        if v > 0:
-            g["guesses"][pid] = 10 ** max(g["lo"], min(g["hi"], math.log10(v)))
-            changed = True
-    elif ph == "price_q" and t == "price" and isinstance(m.get("v"), (int, float)):
-        v = float(m["v"])
-        if 0 <= v <= 10_000_000:
-            g["guesses"][pid] = round(v, 2)
-            changed = True
+    elif room.game in ("scale", "price", "hilo", "rush", "sketch"):
+        r = room.input3(pid, t, m, clean_text)
+        if isinstance(r, str) and r not in ("quiet", "live"):
+            return await send(ws, t="error", msg=r)
+        if r == "live":                         # live race numbers go straight to the TV, no full update
+            for w, info in list(room.socks.items()):
+                if info.get("role") == "host":
+                    await send(w, t="live", pid=pid, v=g["live"][pid])
+            return
+        changed = r is True
     elif ph == "fib_w" and t == "lie":
         text = clean_text(m.get("text"), 40)
         if text:
@@ -1211,7 +1244,7 @@ async def ws_handler(request):
                 continue
             t = time.time()
             me["hits"] = [x for x in me["hits"] if x > t - 5] + [t]
-            if len(me["hits"]) > 50:
+            if len(me["hits"]) > 70:
                 continue
             try:
                 m = json.loads(msg.data)
@@ -1267,9 +1300,14 @@ async def ticker():
             try:
                 if t - room.touched > 5 * 3600:
                     ROOMS.pop(code, None)
+                    for d in (PHOTOS, G3.DRAWINGS):
+                        for k in [k for k in d if k[0] == code]:
+                            d.pop(k, None)
                     continue
                 if dropouts(room, t):
                     await broadcast(room)
+                if room.paused is not None:
+                    continue
                 go = (room.deadline and t >= room.deadline) or (room.wait_from and t - room.wait_from > (0.2 if FAST else 1.2))
                 if go:
                     room.advance()
@@ -1282,7 +1320,18 @@ async def photo(request):
     raw = PHOTOS.get((request.match_info["code"], request.match_info["pid"]))
     if not raw:
         return web.Response(status=404)
-    return web.Response(body=raw, content_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+    return web.Response(body=raw, content_type="image/jpeg", headers=dict({"Cache-Control": "public, max-age=86400", "Vary": "Origin"},
+                        **({"Access-Control-Allow-Origin": request.headers["Origin"]} if request.headers.get("Origin") in ALLOWED_ORIGINS else {})))
+
+
+async def drawing(request):
+    raw = G3.DRAWINGS.get((request.match_info["code"], request.match_info["pid"]))
+    if raw is None:
+        return web.Response(status=404)
+    h = {"Cache-Control": "no-store"}
+    if request.headers.get("Origin") in ALLOWED_ORIGINS:
+        h["Access-Control-Allow-Origin"] = request.headers["Origin"]
+    return web.Response(text=raw, content_type="application/json", headers=h)
 
 
 async def health(request):
@@ -1298,6 +1347,7 @@ async def main():
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/api/health", health)
     app.router.add_get("/photo/{code}/{pid}", photo)
+    app.router.add_get("/draw/{code}/{pid}", drawing)
     app.router.add_get("/", health)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
