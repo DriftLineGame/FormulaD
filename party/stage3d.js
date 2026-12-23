@@ -1,5 +1,5 @@
 /* SCODE Party 3D stage (TV only): drifting props behind every screen, a spinning hero prop per game, a real 3D podium. Slows itself down on weak machines. */
-import { T, PROPS, lights, mesh, ext, mat } from './props3d.js';
+import { T, PROPS, lights, mesh, ext, mat } from './props3d.js?v=3.2';
 const BG = ['star', 'ring', 'cube', 'coin', 'pill', 'plus', 'spring', 'heart'];
 let R, scene, cam, fog, bg = new T.Group(), hero = null, pod = null, theme = new T.Color(0x2459ff), want = new T.Color(0x2459ff), t0 = performance.now(), last = t0, slow = 0, frames = 0, level = 0, kick = 0, mode = '', skipF = false, tint = null, running = true;
 const ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3), back = x => { x = Math.min(1, Math.max(0, x)); return 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2); };
@@ -45,4 +45,4 @@ function loop(now){
   if(pod){ const a = (now - pod.userData.t) / 1000; pod.children.forEach(g => { const u = g.userData; if(!u.f) return; const k = ease((a - u.d) / .9); g.position.y = -(1 - k) * 12; u.f.position.y = u.f.userData.base + Math.abs(Math.sin(t * 2.6 + g.position.x)) * .22 * k; u.f.rotation.y = Math.sin(t * 1.3 + g.position.x) * .35 + (1 - k) * 8; }); const tr = pod.userData.tr; if(tr){ const k = back((a - 3.1) / .8); tr.scale.setScalar(Math.max(.001, .62 * k)); tr.rotation.y = t * 1.4; tr.position.y = 8.95 + Math.sin(t * 2) * .12; } }
   R.render(scene, cam);
 }
-export const Stage = { init, set, punch(){ kick = 1.4; }, get level(){ return level; }, stop(){ running = false; } };
+export const Stage = { init, set, punch(){ kick = 1.4; }, get level(){ return level; }, stop(){ running = false; }, resume(){ running = true; } };

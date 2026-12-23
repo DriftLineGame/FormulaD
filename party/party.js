@@ -77,7 +77,7 @@ const Net = (() => {
     if(role === 'tv'){ const h = store.get('host'); if(h && h.code) { code = h.code; ws.send(JSON.stringify({ t:'host', code:h.code, key:h.key })); } else ws.send(JSON.stringify({ t:'create' })); }
     else if(role === 'phone'){ const s = store.get('seat'); if(s && s.code === code) ws.send(JSON.stringify({ t:'rejoin', code:s.code, pid:s.pid, key:s.key })); }
   }
-  function revive(){ if(!ws || ws.readyState > 1 || (ready && Date.now() - lastMsg > 20000)){ const o = ws; ws = null; ready = false; try{ o && (o.onclose = null, o.close()); }catch(e){} open(); } }
+  function revive(){ if(role !== 'tv' && role !== 'phone') return; if(!ws || ws.readyState > 1 || (ready && Date.now() - lastMsg > 20000)){ const o = ws; ws = null; ready = false; try{ o && (o.onclose = null, o.close()); }catch(e){} open(); } }
   setInterval(() => { if(ready) try{ ws.send('{"t":"ping"}'); }catch(e){} revive(); }, 8000);
   document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(revive, 1200); });
   return { open, send };
@@ -153,6 +153,7 @@ function boot(){
   setTimeout(() => $('#splash').remove(), 1700);
   if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
   else if(h.startsWith('join/') || h.startsWith('play/')){ role = 'phone'; code = h.split('/')[1].toUpperCase(); document.body.className = 'phone'; Shapes.load(); FX.init(); const s = store.get('seat'); if(s && s.code === code) me = s.pid; Phone.render(); Server.find().then(() => Net.open()); }
+  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=3.2').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
   else home();
 }
 function home(){
@@ -160,9 +161,9 @@ function home(){
   document.body.style.setProperty('--bg', '#2459ff');
   $('#app').innerHTML = `<div class="bgfx">${shapes()}</div><div class="homecard sticker"><img src="../assets/sc-logo.webp" alt="" class="hlogo"><h1 class="wordmark">SCODE<b>PARTY</b></h1><p>Party games on the TV. Your phone is the controller.</p>
     <form id="hj" class="hjoin"><input id="hc" maxlength="4" placeholder="ROOM CODE" autocomplete="off" autocapitalize="characters"><button class="btn big">Join</button></form>
-    <button class="btn ghost" id="htv">Host on this screen (TV)</button><small class="pow">Made and powered by SCODE</small></div>`;
+    <button class="btn ghost" id="htv">Host on this screen (TV)</button><button class="btn ghost" id="hshow">Play the TV showcase</button><small class="pow">Made and powered by SCODE</small></div>`;
   $('#hj').onsubmit = e => { e.preventDefault(); const c = $('#hc').value.trim().toUpperCase(); if(c.length === 4){ location.hash = 'join/' + c; location.reload(); } };
-  $('#htv').onclick = () => { location.hash = 'tv'; location.reload(); };
+  $('#htv').onclick = () => { location.hash = 'tv'; location.reload(); }; $('#hshow').onclick = () => { location.hash = 'show'; location.reload(); };
 }
 function render(){ if(role === 'tv') TV.render(); else if(role === 'phone') Phone.render(); }
 /* floating background shapes (Jackbox-style) */
@@ -186,9 +187,10 @@ const TV = (() => {
     $('#resume').onclick = () => Net.send({ t:'pause' });
     $('#app').addEventListener('click', e => { const el = e.target.closest('[data-who]'); if(el) kickCard(el.dataset.who); });
     addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
-      if(e.code === 'Escape') $('#modal').hidden = true; else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); });
-    if(!qs.has('no3d')) import('./stage3d.js').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
+      if(e.code === 'Escape') $('#modal').hidden = true; else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); });
+    if(!qs.has('no3d')) import('./stage3d.js?v=3.2').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
   }
+  const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
   const full = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
   /* tell the 3D stage what screen we're on */
   function stage(){
@@ -203,18 +205,25 @@ const TV = (() => {
   }
   function settings(){
     const seg = (k, o) => `<div class="seg" data-s="${k}">${o.map(([v, n]) => `<button data-v="${v}" class="${S.cfg[k] === v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-    const m = modal(`<h2>Game settings</h2><label>Timers</label>${seg('pace', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']])}<label>Game length</label>${seg('len', [['short', 'Short'], ['normal', 'Normal'], ['long', 'Long']])}<p class="keys"><kbd>Space</kbd> pause <kbd>→</kbd> skip <kbd>F</kbd> full screen</p><button class="btn ghost" data-u>Unblock removed phones</button><button class="btn big" data-x>Done</button><a class="crd" href="https://github.com/driftlinegame/FormulaD/blob/main/party/CREDITS.md" target="_blank" rel="noopener">Art credits</a>`);
+    const m = modal(`<h2>Game settings</h2><label>Timers</label>${seg('pace', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']])}<label>Game length</label>${seg('len', [['short', 'Short'], ['normal', 'Normal'], ['long', 'Long']])}<p class="keys"><kbd>Space</kbd> pause <kbd>→</kbd> skip <kbd>F</kbd> full screen <kbd>S</kbd> showcase</p><button class="btn ghost" data-u>Unblock removed phones</button><button class="btn big" data-x>Done</button><a class="crd" href="https://github.com/driftlinegame/FormulaD/blob/main/party/CREDITS.md" target="_blank" rel="noopener">Art credits</a>`);
     m.querySelectorAll('[data-s] button').forEach(b => b.onclick = () => { const k = b.parentNode.dataset.s; Net.send({ t:'cfg', [k]:b.dataset.v }); b.parentNode.querySelectorAll('button').forEach(q => q.classList.toggle('on', q === b)); }); m.querySelector('[data-u]').onclick = () => { Net.send({ t:'unblock' }); toast('Everyone can join again'); };
   }
+  /* the animated 3D reel: runs over the lobby, says hi to people who join, and gets out of the way when a game starts */
+  let reel = null, showPh = '', seen = [];
+  function showcase(){
+    if(reel || !S) return; showPh = S.phase; seen = S.players.map(p => p.pid); reel = {}; $('#modal').hidden = true;
+    import('./showcase.js?v=3.2').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
+  }
+  function showTick(){ if(!reel || !reel.running) return; if(S.phase !== showPh) return reel.stop(); S.players.forEach(p => { if(!seen.includes(p.pid)){ seen.push(p.pid); reel.joined(`${av(p, '', 'happy')}<span>${esc(p.name)} is in!</span>`); } }); }
   function host(){
     const hb = $('#hostbar'); if(!hb || !S) return;
     const ph = S.phase, inGame = !['lobby', 'menu', 'podium'].includes(ph);
     const sig = ph + inGame + S.paused; if(hb.dataset.sig === sig) return; hb.dataset.sig = sig;
     hb.innerHTML = (inGame ? `<button data-h="pause">${S.paused ? 'Resume' : 'Pause'}</button><button data-h="skip">Skip</button><button data-h="menu">Menu</button>`
-      : `<button data-h="addbot">+ Bot</button>${ph === 'podium' ? '<button data-h="menu">Menu</button><button data-h="reset">New night</button>' : '<button data-h="podium">End the night</button>'}`) + '<button data-h="set">Settings</button><button data-h="full">Full screen</button>';
+      : `<button data-h="addbot">+ Bot</button>${ph === 'podium' ? '<button data-h="menu">Menu</button><button data-h="reset">New night</button>' : '<button data-h="podium">End the night</button>'}<button data-h="show">Showcase</button>`) + '<button data-h="set">Settings</button><button data-h="full">Full screen</button>';
     hb.querySelectorAll('button').forEach(b => b.onclick = () => {
       const h = b.dataset.h; b.blur();
-      if(h === 'set') return settings(); if(h === 'full') return full();
+      if(h === 'show') return showcase(); if(h === 'set') return settings(); if(h === 'full') return full();
       if(h === 'reset'){ const m = modal('<h2>Start a new night?</h2><p>Tonight\'s scores and awards go back to zero. Levels are kept.</p><button class="btn big" data-y>Start fresh</button><button class="btn ghost" data-x>Cancel</button>'); m.querySelector('[data-y]').onclick = () => { Net.send({ t:'reset_scores' }); Net.send({ t:'menu' }); m.hidden = true; }; return; }
       Net.send({ t:h });
     });
@@ -224,7 +233,7 @@ const TV = (() => {
     $('#tvcode').textContent = S.code;
     document.body.dataset.ph = S.phase; $('#tvcode2').innerHTML = `<small>ROOM</small><b>${S.code}</b>`;
     document.body.style.setProperty('--bg', bgFor());
-    host(); $('#paused').hidden = !S.paused;
+    host(); showTick(); $('#paused').hidden = !S.paused;
     const key = S.phase + '|' + (S.round || '') + '|' + (S.quip ? S.quip.idx : '') + '|' + (S.game || '');
     const st = $('#stage');
     if(key !== shown){ const big = shown.split('|')[0] !== S.phase && /^(lobby|menu|vote|intro|scores|podium)$/.test(S.phase); shown = key; lastT = -1; timers.forEach(clearTimeout); timers = []; st.innerHTML = ''; st.className = 'stage ph-' + S.phase; if(big) wipe(); st.style.setProperty('--gc', bgFor()); enter(st); stage(); }
@@ -253,7 +262,7 @@ const TV = (() => {
     const ph = S.phase, g = GAMES[S.game];
     if(G3.tv(st, ctx())) return;
     if(ph === 'lobby' || ph === 'menu'){
-      const url = location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
+      const url = joinUrl();
       const sorted = [...S.players].sort((a, b) => b.score - a.score);
       st.innerHTML = `<div class="lobby">
         <div class="lleft"><h1 class="wordmark big">SCODE<b>PARTY</b></h1>
