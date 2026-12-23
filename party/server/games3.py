@@ -81,7 +81,18 @@ class Games3:
             self.used["price"].update(idx)
             items = [P4.PRODUCTS[i] for i in idx]
         else:
-            items = self.pick(P4.PRODUCTS, "price")
+            food = g.get("food") is False or (g.get("food") is None and random.random() < .5)      # groceries, then something else, and so on
+            if kind == "double":                              # the big finish is never a jar of something
+                food = False
+            g["food"] = food
+            side = [i for i, p in enumerate(P4.PRODUCTS) if (p[4] == "food") == food]
+            fresh = [i for i in side if i not in self.used["price"]]
+            if not fresh:
+                self.used["price"] -= set(side)
+                fresh = side
+            i = random.choice(fresh)
+            self.used["price"].add(i)
+            items = [P4.PRODUCTS[i]]
         g.update(items=items, total=round(sum(p[3] for p in items), 2), guesses={}, res=None)
         self.set_phase("price_q", 45 if kind == "cart" else 32)
 
@@ -123,7 +134,7 @@ class Games3:
         if cat == "size":
             return [dict(id=x["id"], name=x["name"], sub=x["dim"], v=x["m"], shape=x["id"]) for x in SH if x["cat"] != "place"]
         if cat == "price":
-            return [dict(id=p[1], name=p[1], sub=p[2], v=p[3], e=p[0]) for p in P4.PRODUCTS]
+            return [dict(id=p[1], name=p[1], sub=p[2], v=p[3], e=p[0], src=P4.SOURCES[p[4]]) for p in P4.PRODUCTS]
         if cat == "year":
             return [dict(id=y[1], name=y[1], sub="", v=y[2], e=y[0]) for y in P5.YEARS]
         return [dict(id=y[1], name=y[1], sub="", v=y[2], e=y[0]) for y in P5.SPEEDS]
@@ -377,7 +388,7 @@ class Games3:
             if ph == "price_r":
                 pr.update(price=g["total"], guesses=g["guesses"], res=g["res"])
                 for d, i in zip(pr["items"], g["items"]):
-                    d.update(p=i[3], ok=i[4])
+                    d.update(p=i[3], ok=1, src=P4.SOURCES[i[4]])
             st["price"] = pr
         if self.game == "hilo" and ph.startswith("hilo_"):
             b = dict(g["b"])

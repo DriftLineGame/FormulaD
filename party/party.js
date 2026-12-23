@@ -12,7 +12,7 @@ const GAMES = {
   scale:{ name:'Scale It', icon:'📏', color:'#19c37d', bg:'#19c37d', blurb:'How big is it REALLY? Stretch it to real-life size.',
     rules:['Two things appear. One of them is a fixed size, like a car.', 'On your phone, stretch or shrink the other one until it matches its REAL size.', 'Every picture is truly to scale. Watch for HOW MANY rounds! The last round is double.'] },
   price:{ name:'Price Check', icon:'🏷️', color:'#203a9e', bg:'#203a9e', blurb:'Guess the price in Canadian dollars. Closest wins!',
-    rules:['A product appears on the big screen.', 'Type your best guess in Canadian dollars. In CART rounds, guess the total of three things.', 'Closer means more points, plus +100 for closest WITHOUT going over. Prices are approximate!'] },
+    rules:['A product appears on the big screen.', 'Type your best guess in Canadian dollars. In CART rounds, guess the total of three things.', 'Closer means more points, plus +100 for closest WITHOUT going over. Real Canadian prices, with the source shown!'] },
   hilo:{ name:'Higher or Lower', icon:'↕️', color:'#0f8f6a', bg:'#0f8f6a', blurb:'Bigger? Pricier? Older? Faster? One miss and you\'re a ghost.',
     rules:['Two things show up. Is the second one bigger, pricier, later or faster?', 'Tap your answer. One miss and you turn into a GHOST.', 'Ghosts come back with 2 right in a row. Last one standing gets +150!'] },
   rush:{ name:'Reaction Rush', icon:'⚡', color:'#ff3b4e', bg:'#ff3b4e', blurb:'Fast phone mini-games, raced live on the TV.',
@@ -36,7 +36,7 @@ const KIND = {
 KIND.scale = { many:'HOW MANY? Same game, new question', double:'⭐ FINAL ROUND: DOUBLE POINTS' };
 KIND.price = { cart:'SHOPPING CART: add up all three!', double:'⭐ FINAL ROUND: DOUBLE POINTS' };
 const fmtM = m => m < .01 ? `${+(m * 1000).toPrecision(2)} mm` : m < 1 ? `${+(m * 100).toPrecision(2)} cm` : m < 1000 ? `${+m.toPrecision(m < 10 ? 2 : 3)} m` : `${+(m / 1000).toPrecision(3)} km`;
-const fmt$ = v => '$' + (v >= 1000 ? Math.round(v).toLocaleString('en-CA') : (+v).toFixed(2));
+const fmt$ = v => '$' + (v >= 1000 ? (+v).toLocaleString('en-CA', v % 1 ? { minimumFractionDigits:2, maximumFractionDigits:2 } : {}) : (+v).toFixed(2));
 KIND.hot = { live:'👀 LIVE OPINIONS: everyone\'s needle moves on the TV as you drag!', double:'⭐ FINAL ROUND: DOUBLE POINTS' };
 const HOTL = `<div class="dlabels"><span>🤮 Hard disagree</span><span>Totally agree 😍</span></div>`;
 function dragDial(sv, nd, onMove, onEnd){

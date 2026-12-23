@@ -7,6 +7,6 @@ Made and powered by SCODE.
 - Everything else (vehicles, buildings, whales, dinosaurs, characters, reaction stickers, 3D props) was drawn in code for this game. See `tools/`.
 
 ## Adding things
-- **Prices:** edit `server/prompts4.py`, one line each.
+- **Prices:** edit `server/prompts4.py`, one line each. Every price needs a source; see [PRICES.md](PRICES.md).
 - **Drawing prompts and Higher or Lower facts:** edit `server/prompts5.py`.
 - **Scale It shapes:** draw them in real metres in `tools/sil_things.py`, then run `tools/build_shapes.py`.
