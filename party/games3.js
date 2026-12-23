@@ -39,7 +39,7 @@ const G3 = (() => {
       g.beginPath(); g.moveTo(p[0] * k, p[1] * k); for(let i = 2; i < n - 2; i += 2) g.quadraticCurveTo(p[i] * k, p[i + 1] * k, (p[i] + p[i + 2]) / 2 * k, (p[i + 1] + p[i + 3]) / 2 * k); g.lineTo(p[n - 2] * k, p[n - 1] * k); g.stroke(); }
   }
   const artCache = {};
-  async function art(pid){ const v = (S.sketch.drawn || {})[pid] || 0, key = S.code + pid + v; if(artCache[key]) return artCache[key]; try{ const r = await fetch(`${Server.base}/draw/${S.code}/${pid}?v=${v}`); return artCache[key] = await r.json(); }catch(e){ return []; } }
+  async function art(pid){ const v = ((S.sketch || S.ms || {}).drawn || {})[pid] || 0, key = S.code + pid + v + S.game + (S.played || []).length; if(artCache[key]) return artCache[key]; try{ const r = await fetch(`${Server.base}/draw/${S.code}/${pid}?v=${key.slice(-8)}`); return artCache[key] = await r.json(); }catch(e){ return []; } }
   async function replay(cv, pid, ms){ const s = await art(pid); if(!cv.isConnected) return; if(!ms){ paint(cv, s); return; } const a = performance.now(), step = t => { if(!cv.isConnected) return; const k = Math.min(1, (t - a) / ms); paint(cv, s, k); if(k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
   /* odometer: digits spin and lock from the right */
   function odo(str){ let d = 0; const n = [...str].filter(c => /\d/.test(c)).length; return `<span class="odo">${[...str].map(c => /\d/.test(c) ? `<span class="od" style="--n:${+c + 20};--t:${(1.1 + (n - ++d) * .28).toFixed(2)}s"><i>${Array.from({ length:30 }, (_, i) => `<b>${i % 10}</b>`).join('')}</i></span>` : `<span class="oc">${c}</span>`).join('')}</span>`; }
@@ -157,9 +157,9 @@ const G3 = (() => {
     const draw = () => { g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#ffd23f'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffe27a'; g.fillRect(0, 0, W, H * .16); g.textAlign = 'center';
       const L = v + o.off; for(let e = Math.floor(L - 1.2); e <= L + 1.2; e++) for(let n = 10; n < 100; n += (n < 20 ? 1 : n < 50 ? 2 : 5)){ const x = W / 2 + (e + Math.log10(n / 10) - L) * D; if(x < -40 || x > W + 40) continue; const big = [10, 20, 50].includes(n), half = n % 10 === 0 || n === 15; g.fillStyle = '#16131f'; g.fillRect(x - (big ? 1.7 : 1), 0, big ? 3.4 : 2, big ? H * .42 : half ? H * .32 : H * .2); if(big || n === 30){ g.font = `800 ${n === 30 ? 11 : 14}px Rubik, system-ui`; g.fillText(fmtM(n / 10 * 10 ** e), x, H * .74); } } };
     const set = n => { const b = Math.max(o.lo, Math.min(o.hi, n)); if(b !== n) vel = 0; if(Math.round(b * 30) !== Math.round(v * 30)) buzz(3); v = b; draw(); o.on(v); };
-    const spin = () => { if(Math.abs(vel) < .0004) return; set(v + vel); vel *= .93; raf = requestAnimationFrame(spin); };
+    const spin = () => { if(Math.abs(vel) < .0004 || !cv.isConnected) return; set(v + vel); vel *= .93; raf = requestAnimationFrame(spin); };
     const hook = el => { el.addEventListener('pointerdown', e => { cancelAnimationFrame(raf); vel = 0; drag = { x:e.clientX }; el.setPointerCapture(e.pointerId); }); el.addEventListener('pointermove', e => { if(!drag) return; const dx = (el === cv ? drag.x - e.clientX : (e.clientX - drag.x) * .8) / D; drag.x = e.clientX; vel = dx * .8 + vel * .2; set(v + dx); }); ['pointerup', 'pointercancel'].forEach(t => el.addEventListener(t, () => { drag = null; spin(); })); };
-    hook(cv); if(o.scene) hook(o.scene); draw(); o.on(v); return { nudge(n){ vel = 0; set(v + n); } };
+    hook(cv); if(o.scene) hook(o.scene); draw(); o.on(v); return { nudge(n){ vel = 0; set(v + n); }, stop(){ vel = 0; cancelAnimationFrame(raf); drag = null; } };
   }
   function phone(pb, x){
     const ph = S.phase, y = S.you || {}, { look, tap, mem } = x;
@@ -176,7 +176,7 @@ const G3 = (() => {
       const on = n => { lv = mem.sv = n; const f = 10 ** n * Q.m / T.m, tw = T.w * f, th = T.h * f, k = Math.min(GH / Math.max(th, Q.h), (GW - 14) / (tw + Q.w)); s1.style.width = Math.max(2, Q.w * k) + 'px'; s1.style.height = Math.max(2, Q.h * k) + 'px'; s2.style.width = Math.max(2, tw * k) + 'px'; s2.style.height = Math.max(2, th * k) + 'px';
         const r = 10 ** n; $('#rd').innerHTML = `<b>${fmtM(r * Q.m)}</b><small>${esc(c.tgt.dim)}</small>`; const same = y.guess != null && Math.abs(Math.log10(y.guess) - n) < .002; $('#go').textContent = same ? '✓ Locked in' : 'Lock it in'; };
       const tp = tape($('#tape'), { v:lv, lo:c.lo, hi:c.hi, off:Math.log10(Q.m), scene:box, on }); $('#mn').onclick = () => tp.nudge(-.02); $('#pl').onclick = () => tp.nudge(.02);
-      $('#go').onclick = () => { Net.send({ t:'scale', v:10 ** lv }); tap(); }; return true;
+      $('#go').onclick = () => { tp.stop(); Net.send({ t:'scale', v:10 ** lv }); tap(); }; return true;
     }
     if(ph === 'price_q'){
       const c = S.price; pb.innerHTML = `${kindBanner('price', c.kind)}<div class="pitems ${c.items.length > 1 ? 'three' : ''}">${c.items.map(i => `<div><span>${i.e}</span><b>${esc(i.name)}</b>${c.items.length > 1 ? '' : `<small>${esc(i.detail)}</small>`}</div>`).join('')}</div><div class="kdisp"></div><div class="keypad"></div><button class="btn big lock" id="go"></button>`;
@@ -237,5 +237,5 @@ const G3 = (() => {
     }
     if(k === 'crowd'){ pb.innerHTML = `<div class="mg"><p class="qsmall">How many <span class="pemo s">${u.cfg.e}</span> on the TV?</p><div class="kdisp"></div><div class="keypad"></div><button class="btn big lock" id="go">Lock it in</button></div>`; keypad(pb, { val:x.mem.cv || '', unit:'I SAW', max:3, onchange:v => { x.mem.cv = v; $('#go').disabled = !+v; } }); $('#go').onclick = () => { send(+x.mem.cv); pb.innerHTML = x.look(x.mem.cv, 'Look at the TV'); }; }
   }
-  return { tv, phone, live, who, MINI, rushVal, val };
+  return { tv, phone, live, who, replay, paint, easel, MINI, rushVal, val };
 })();

@@ -455,7 +455,7 @@ class Games3:
         if ph == "rush_p" and t == "rl" and num is not None:
             g["live"][pid] = max(0, min(MINIS[g["mini"]][2], int(num)))
             return "live"
-        if ph == "sketch_d" and t == "draw" and pid in g["prompts"] and isinstance(m.get("s"), list):
+        if ph in ("sketch_d", "ms_d") and t == "draw" and pid in g["prompts"] and isinstance(m.get("s"), list):
             strokes, n = [], 0
             for s in m["s"][:600]:
                 if not (isinstance(s, list) and len(s) == 3 and isinstance(s[2], list)):

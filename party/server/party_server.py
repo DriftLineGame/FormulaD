@@ -1,4 +1,4 @@
-"""SCODE Party: TV + phones party games, 11 of them (see GAME_IDS).
+"""SCODE Party: TV + phones party games, 16 of them (see GAME_IDS).
 aiohttp websocket server on 127.0.0.1:8768, reached through a Cloudflare quick tunnel (see run.py)."""
 import asyncio, base64, json, os, random, re, secrets, string, time
 from aiohttp import web, WSMsgType
@@ -7,18 +7,20 @@ import prompts2 as P2
 import prompts3 as P3
 import math
 import games3 as G3
+import games4 as G4
+import voice as VC
 import profiles as PROF
 
-VERSION = "3.4"
+VERSION = "4.0"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,14}$")
 AVATARS = ["🦊", "🐸", "🐼", "🦁", "🐙", "🦄", "🐵", "🐧", "🐯", "🐻", "🐨", "🦖", "🐷", "🐔", "🦉", "🐢", "👽", "🤖", "👻", "🎃", "🤠", "🧙", "🦸", "🧛"]
 COLORS = ["#ff4b3e", "#2468ff", "#19c37d", "#ffb800", "#00b8ff", "#ff7a1a", "#ff5fa2", "#12b5a3", "#8bd400", "#3b4252", "#c4562a", "#e8364f"]
-GAME_IDS = ("wave", "hot", "scale", "price", "hilo", "rush", "sketch", "fib", "mlt", "quip", "imp")
+GAME_IDS = ("wave", "hot", "scale", "price", "hilo", "rush", "sketch", "fib", "mlt", "quip", "imp") + G4.GAMES4
 INPUT_PHASES = {"wave_clue", "wave_guess", "hot_q", "scale_q", "price_q", "hilo_q", "sketch_d", "sketch_w", "sketch_v", "fib_w", "fib_v", "mlt_q", "quip_w", "quip_v", "quip_fw", "quip_fv",
-                "imp_talk", "imp_write", "imp_vote", "imp_guess", "vote"}
+                "imp_talk", "imp_write", "imp_vote", "imp_guess", "vote"} | G4.INPUTS4
 PACE = {"relaxed": 1.4, "normal": 1.0, "fast": .7}
 LENGTH = {"short": .6, "normal": 1.0, "long": 1.5}
 PHOTOS = {}
@@ -57,7 +59,7 @@ def clean_text(s, n=80):
     return re.sub(r"[<>]", "", s)
 
 
-class Room(G3.Games3):
+class Room(G3.Games3, G4.Games4):
     def __init__(self):
         self.code = "".join(random.choice("BCDFGHJKLMNPQRSTVWXZ") for _ in range(4))
         while self.code in ROOMS:
@@ -83,6 +85,7 @@ class Room(G3.Games3):
         self.last_winners = []
         self.touched = time.time()
         self.epoch = 0
+        self.out = []              # quick messages that skip the full update: ("host" or player id, message)
 
     # ---------------------------------------------------------------- players
     def add_player(self, name, bot=False, dev=None):
@@ -121,7 +124,7 @@ class Room(G3.Games3):
         self.epoch += 1                        # answers are tagged with this, so a late one can never land in the next round
         if phase in INPUT_PHASES and secs:
             secs *= PACE[self.cfg["pace"]]
-        if phase in INPUT_PHASES or phase in ("rush_i", "intro"):
+        if (phase in INPUT_PHASES and phase not in ("an_talk", "an_vote", "pl_w", "pl_v", "ms_s", "ms_c")) or phase in ("rush_i", "intro") + G4.FRESH4:
             for q in self.players.values():
                 q["rp"] = 0                    # points from this round, for the phone's result card
         self.paused = None
@@ -130,6 +133,7 @@ class Room(G3.Games3):
         self.touched = time.time()
 
     def pick(self, pool, key, n=1):
+        self.used.setdefault(key, set())
         avail = [i for i in range(len(pool)) if i not in self.used[key]]
         if len(avail) < n:
             self.used[key] = set()
@@ -181,14 +185,16 @@ class Room(G3.Games3):
             mid = ["stakes", "speed", "normal", "normal"]
             random.shuffle(mid)
             self.g["kinds"] = ["normal"] + mid + ["double"]
+        elif game in G4.GAMES4:
+            self.start4(game)
         self.resize()
         self.levelups = []
-        self.set_phase("intro", 26 if game == "hot" else 10)
+        self.set_phase("intro", 26 if game == "hot" else 17)
 
     def resize(self):
         """short / long games: fewer or more rounds, keeping the opener and the big finish"""
         f, g = LENGTH[self.cfg["len"]], self.g
-        if f == 1 or self.game in ("quip", "sketch"):
+        if f == 1 or self.game in ("quip", "sketch") + G4.GAMES4:
             return
         n = max(3, round(g["rounds"] * f))
         for k in ("kinds", "twists"):
@@ -273,7 +279,8 @@ class Room(G3.Games3):
                 ("escaped", "Smooth Criminal", "🦹", "escapes as imposter"), ("mltpick", "Everybody's Pick", "👉", "times the crowd picked them"),
                 ("sweeps", "Clean Sweeper", "🧹", "clean sweeps"), ("spicy", "Hot Head", "🌶️", "spiciest takes"),
                 ("scales", "Eagle Eye", "📏", "spot-on scale guesses"), ("prices", "Bargain Hunter", "🏷️", "spot-on prices"),
-                ("rushwins", "Lightning Hands", "⚡", "mini-game wins"), ("artist", "Picasso", "🎨", "drawings guessed right"), ("laststand", "Last One Standing", "🏔️", "survivor wins")]
+                ("rushwins", "Lightning Hands", "⚡", "mini-game wins"), ("artist", "Picasso", "🎨", "drawings guessed right"), ("laststand", "Last One Standing", "🏔️", "survivor wins"),
+                ("debates", "Silver Tongue", "🗣️", "debates won"), ("sorted", "Sorting Machine", "🗂️", "words sorted"), ("champs", "Fashion Icon", "👕", "champion shirts")]
         out = []
         for key, title, icon, unit in defs:
             best = max(((self.stats.get(p, {}).get(key, 0), p) for p in self.active()), default=(0, None))
@@ -757,7 +764,7 @@ class Room(G3.Games3):
             return self.fib_inputs_done()
         if self.game == "hot":
             return self.hot_inputs_done()
-        if self.game in ("scale", "price", "hilo", "rush", "sketch"):
+        if self.game in ("scale", "price", "hilo", "rush", "sketch") + G4.GAMES4:
             return getattr(self, f"{self.game}_inputs_done")()
         return False
 
@@ -769,7 +776,7 @@ class Room(G3.Games3):
 
     def public(self):
         g = self.g
-        st = dict(code=self.code, version=VERSION, ack=1, ep=self.epoch, phase=self.phase, game=self.game, players=self.pub_players(),
+        st = dict(code=self.code, version=VERSION, ack=1, ep=self.epoch, voice=VC.STATE == "ready", phase=self.phase, game=self.game, players=self.pub_players(),
                   deadline=int(self.deadline * 1000) if self.deadline else None, now=now_ms(), played=self.played,
                   reactions=REACTIONS, avatars=AVATARS, colors=COLORS, night=self.night, winners=self.last_winners, cfg=self.cfg, paused=self.paused is not None, levelups=self.levelups if self.phase == "scores" else [])
         ph = self.phase
@@ -833,6 +840,7 @@ class Room(G3.Games3):
                 h.update(ops=g["ops"], gs=g["gs"], res=g["res"])
             st["hot"] = h
         self.public3(st)
+        self.public4(st)
         if self.game == "fib" and ph.startswith("fib_"):
             f = dict(fact=g["fact"], mult=g["mult"], kind=g["kind"], done=sorted(g["lies"]))
             if ph in ("fib_v", "fib_r"):
@@ -895,6 +903,8 @@ class Room(G3.Games3):
             you["target"] = pid == g["target"]
         if self.game in ("scale", "price", "hilo", "rush", "sketch"):
             self.private3(pid, you)
+        if self.game in G4.GAMES4:
+            self.private4(pid, you)
         if self.game == "fib" and ph in ("fib_w", "fib_v"):
             you["lie"] = g["lies"].get(pid)
             if ph == "fib_v":
@@ -955,6 +965,14 @@ async def to_host(room, **kw):
     for w, info in list(room.socks.items()):
         if info.get("role") == "host":
             await send(w, **kw)
+
+
+async def flush_out(room):
+    q, room.out = room.out, []
+    for who, msg in q:
+        for w, info in list(room.socks.items()):
+            if (who == "host" and info.get("role") == "host") or (who != "host" and info.get("pid") == who):
+                await send(w, **msg)
 
 
 async def broadcast(room):
@@ -1248,6 +1266,12 @@ async def handle(ws, me, m, ip):
                     await send(w, t="live", pid=pid, v=g["live"][pid])
             return
         changed = r is True
+    elif room.game in G4.GAMES4:
+        r = room.input3(pid, t, m, clean_text) if t == "draw" else room.input4(pid, t, m, clean_text)
+        if isinstance(r, str) and r not in ("quiet", "out"):
+            return await send(ws, t="error", msg=r)
+        changed = r is True
+        await flush_out(room)
     elif ph == "fib_w" and t == "lie":
         text = clean_text(m.get("text"), 40)
         if text:
@@ -1375,6 +1399,9 @@ async def ticker():
                     await broadcast(room)
                 if room.paused is not None:
                     continue
+                if room.phase in ("lm_d", "so_p"):
+                    room.tick4()
+                    await flush_out(room)
                 grace = 1.4 if room.phase in INPUT_PHASES and not FAST else 0          # phones send whatever is on screen at zero: give it time to land
                 go = (room.deadline and t >= room.deadline + grace) or (room.wait_from and t - room.wait_from > (0.2 if FAST else 1.2))
                 if go:
@@ -1402,6 +1429,20 @@ async def drawing(request):
     return web.Response(text=raw, content_type="application/json", headers=h)
 
 
+async def say(request):
+    """the host's live voice: only the TV of an open room can ask, and only for short lines"""
+    o = request.headers.get("Origin", "")
+    room = ROOMS.get(str(request.query.get("room", "")).upper())
+    text = str(request.query.get("t", ""))[:300]
+    ip = request.headers.get("CF-Connecting-IP") or request.remote or "?"
+    if o not in ALLOWED_ORIGINS or not room or not secrets.compare_digest(str(request.query.get("k", "")), room.host_key) or not rate_ok(ip + "|say", 90):
+        return web.Response(status=403)
+    wav = await VC.say(text)
+    if not wav:
+        return web.Response(status=204, headers={"Access-Control-Allow-Origin": o})
+    return web.Response(body=wav, content_type="audio/wav", headers={"Access-Control-Allow-Origin": o, "Cache-Control": "no-store"})
+
+
 async def health(request):
     resp = web.json_response(dict(ok=True, game="SCODE Party", version=VERSION, rooms=len(ROOMS)))
     o = request.headers.get("Origin", "")
@@ -1416,12 +1457,15 @@ async def main():
     app.router.add_get("/api/health", health)
     app.router.add_get("/photo/{code}/{pid}", photo)
     app.router.add_get("/draw/{code}/{pid}", drawing)
+    app.router.add_get("/say", say)
     app.router.add_get("/", health)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", PORT).start()
     log(f"SCODE Party server {VERSION} running on port {PORT}")
     asyncio.create_task(ticker())
+    if not FAST and os.environ.get("PARTY_VOICE") != "0":
+        VC.boot(log)
     await asyncio.Event().wait()
 
 

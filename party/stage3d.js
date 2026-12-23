@@ -1,5 +1,5 @@
 /* SCODE Party 3D stage (TV only): drifting props behind every screen, a spinning hero prop per game, a real 3D podium. Slows itself down on weak machines. */
-import { T, PROPS, lights, mesh, ext, mat } from './props3d.js?v=3.2';
+import { T, PROPS, lights, mesh, ext, mat } from './props3d.js?v=4.0';
 const BG = ['star', 'ring', 'cube', 'coin', 'pill', 'plus', 'spring', 'heart'];
 let R, scene, cam, fog, bg = new T.Group(), hero = null, pod = null, theme = new T.Color(0x2459ff), want = new T.Color(0x2459ff), t0 = performance.now(), last = t0, slow = 0, frames = 0, level = 0, kick = 0, mode = '', skipF = false, tint = null, running = true;
 const ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3), back = x => { x = Math.min(1, Math.max(0, x)); return 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2); };

@@ -1,0 +1,227 @@
+{
+ "welcome": [
+  "Welcome to SCODE Party! Scan the code, pick a face, and get in here.",
+  "Good evening, party people! Phones out. Dignity away. Let's play.",
+  "Welcome back to SCODE Party. I missed you. Well, some of you."
+ ],
+ "wait3": [
+  "I need at least three of you. Go grab somebody. Anybody. The dog counts. Actually, no, he doesn't."
+ ],
+ "vote": [
+  "Time to vote! Pick the next game on your phone.",
+  "What are we playing next? Your phones decide.",
+  "Democracy time. Vote for the next game."
+ ],
+ "i_wave": [
+  "This is Wavelength. One player is the Psychic, and only they can see the target on the dial. They give you one clue. You spin your dial to where you think it points. The closer you get, the more you score."
+ ],
+ "i_hot": [
+  "Hot Takes! I'll show you a spicy opinion. First, be honest, and drag the needle to where you really stand. Then guess where the whole room will land. The closest guess wins."
+ ],
+ "i_scale": [
+  "This is Scale It. I'll show you two things. You already know the size of one. Stretch the other one until it's the right size. It is always weirder than you think."
+ ],
+ "i_price": [
+  "Price Check! I'll show you something real, with a real Canadian price. Type your best guess. The closest one without going over gets a bonus."
+ ],
+ "i_hilo": [
+  "Higher or Lower. Is the next thing bigger, faster, newer, or more expensive? One wrong answer and you're a ghost. Get two in a row to come back to life."
+ ],
+ "i_rush": [
+  "Reaction Rush! A brand new mini game every round, right on your phone. No thinking. Just thumbs."
+ ],
+ "i_sketch": [
+  "Sketch and Guess. Everybody gets a secret prompt to draw. Then we hang your masterpiece on the wall, and everyone makes up a fake title. Can you spot the real one?"
+ ],
+ "i_fib": [
+  "Fake Facts! I'll give you a true fact with a word missing. Write a lie that sounds real. Then find the truth, and hope that everybody falls for yours."
+ ],
+ "i_mlt": [
+  "Most Likely To! I ask the question, and you vote for the person who fits it best. Vote with the crowd to score. No, you may not be offended."
+ ],
+ "i_quip": [
+  "Quip Clash. Two of you get the same prompt. You both write something funny, and the room picks a winner. Win every vote for a clean sweep."
+ ],
+ "i_imp": [
+  "Imposter! Everybody knows the secret word, except for one of you. Give clues, act normal, and find the faker. If you're the imposter, good luck."
+ ],
+ "i_lm": [
+  "Welcome to Loud Mouth, the debate show with no facts! You'll write an opinion, then two of you will argue about it out loud. Everybody else, run to the side you agree with. You can change your mind any time you like."
+ ],
+ "i_an": [
+  "This is Act Natural. Your phone will tell you to do something. Everybody gets the instruction, except for one person, who has to copy you and act natural. Find the faker before they get away with it."
+ ],
+ "i_pl": [
+  "Look into the spiral. Welcome to Past Lives. You're about to discover who, or what, you used to be. Answer my questions as that person. Everyone here is secretly connected, except for one odd soul. And it might be you."
+ ],
+ "i_so": [
+  "Sort It Out! Two teams, two giants, three categories. Words come flying at your phone. Sort them, or pass them to a teammate. And if you see a bomb, throw it at the other team!"
+ ],
+ "i_ms": [
+  "Welcome to Merch Madness! You draw it. You write it. You mash them together into a shirt. Then the shirts fight to the death. Fashion has never been so violent."
+ ],
+ "lm_write": [
+  "Write your opinion! The dumber the better, as long as you can defend it."
+ ],
+ "lm_edit": [
+  "Time to cause problems. Pick one word in this opinion, and change it."
+ ],
+ "lm_go": [
+  "Debaters, stand up! Everyone else, pick a side!",
+  "Let's hear it! Loud mouths, on your feet!"
+ ],
+ "lm_free": [
+  "Free for all! Both of you, go!",
+  "No more turns. Everybody shout!"
+ ],
+ "lm_end": [
+  "Time! Put your voices down, and step away from the podium.",
+  "That's time! Let's see who the crowd believed."
+ ],
+ "an_look": [
+  "Check your phone. Keep it secret. And keep your face very still.",
+  "Phones up. Read your instruction, and do not react."
+ ],
+ "an_count": [
+  "Ready? Three. Two. One. Now!"
+ ],
+ "an_hold": [
+  "Hold it right there! Look around the room.",
+  "Freeze! Nobody move. Look at everybody."
+ ],
+ "an_talk": [
+  "Now you know the question. So, somebody has some explaining to do.",
+  "That was the instruction. Did everyone's answer make sense? Discuss."
+ ],
+ "an_vote": [
+  "Vote now. Who's faking it?"
+ ],
+ "an_caught": [
+  "Caught! You have the right to remain embarrassed.",
+  "Gotcha! The faker is out!"
+ ],
+ "an_away": [
+  "You couldn't agree! The faker lives on. Let's try that again.",
+  "No majority. The faker is still among us."
+ ],
+ "an_escape": [
+  "And the faker gets away with everything! Incredible. Terrible. But incredible."
+ ],
+ "pl_look": [
+  "You're getting sleepy. Very sleepy. Look at your phone, and meet your past life."
+ ],
+ "pl_talk": [
+  "Interesting. Very interesting. Does somebody not quite fit?",
+  "Hmm. One of those answers is bothering me."
+ ],
+ "pl_vote": [
+  "Time to decide. Who is the odd soul? Remember, it could be you."
+ ],
+ "pl_rev": [
+  "Let's wake you all up, and find out who you were."
+ ],
+ "so_go": [
+  "Three. Two. One. Sort!"
+ ],
+ "so_bomb": [
+  "Bomb! Bomb! Get rid of it!"
+ ],
+ "so_end": [
+  "Time's up! Let's check your work."
+ ],
+ "so_fast": [
+  "Faster this time!"
+ ],
+ "ms_draw": [
+  "Time to draw! Make something worthy of a shirt."
+ ],
+ "ms_slog": [
+  "Now, write some slogans. Short, loud, and a little bit wrong."
+ ],
+ "ms_make": [
+  "Pick a drawing. Pick a slogan. Make a shirt nobody asked for."
+ ],
+ "ms_fight": [
+  "Shirts, to the arena! Vote for your champion!",
+  "Next challenger! Vote now!"
+ ],
+ "ms_ko": [
+  "Knockout!",
+  "Oh, that is going to stain!",
+  "Down goes the shirt!"
+ ],
+ "ms_final": [
+  "This is the final. Mash that button for your shirt! Mash it!"
+ ],
+ "ms_win": [
+  "We have a champion! Somebody actually print that. Please."
+ ],
+ "write": [
+  "Get writing!",
+  "Start typing. The clock is running."
+ ],
+ "lie": [
+  "Now, lie to your friends.",
+  "Write a lie. Make it boring. Boring is believable."
+ ],
+ "pickv": [
+  "Vote now!",
+  "Time to vote.",
+  "Pick your favourite."
+ ],
+ "truth": [
+  "Which one is the truth?",
+  "One of these is real. Find it."
+ ],
+ "draw": [
+  "Start drawing! And don't write words on it. I see you."
+ ],
+ "hurry": [
+  "Ten seconds!",
+  "Hurry up!",
+  "Almost out of time!"
+ ],
+ "reveal": [
+  "Let's see how you did.",
+  "Okay, here it comes.",
+  "Moment of truth."
+ ],
+ "wow": [
+  "Wow. Nailed it.",
+  "Somebody is showing off.",
+  "That is suspiciously good."
+ ],
+ "bad": [
+  "Ouch. Not one of you.",
+  "Well. That was a disaster.",
+  "I expected more from this room."
+ ],
+ "sweep": [
+  "Clean sweep! Total domination.",
+  "Every single vote! Brutal."
+ ],
+ "double": [
+  "Final round! Everything is worth double.",
+  "Last round, double points. This is where it all falls apart."
+ ],
+ "scores": [
+  "Let's look at the scores.",
+  "Here's where everybody stands."
+ ],
+ "podium": [
+  "What a night! Let's hand out some trophies.",
+  "That's the show! Here are your champions."
+ ],
+ "paused": [
+  "Paused. I'll just wait here, then."
+ ],
+ "impgo": [
+  "Look at your phone. Hold to see the secret word."
+ ],
+ "clue": [
+  "The Psychic is thinking. This could take a while."
+ ],
+ "spin": [
+  "Clue's in! Spin your dials."
+ ]
+}

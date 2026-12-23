@@ -25,9 +25,9 @@ const FX = (() => {
     if(o.ring !== false) ring(x, y, o.color || '#fffaf0', o.r || 16);
   }
   /* two confetti cannons from the bottom corners, with paper streamers */
-  function cannons(n = 60){ if(calm()) return; go(); [[-2 * U, H, -1.05], [W + 2 * U, H, -Math.PI + 1.05]].forEach(([x, y, d], k) => { setTimeout(() => { burst(x, y, { n:n / 2, dir:d, spread:.34, power:2.0, ring:false }); for(let i = 0; i < 5; i++) stream(x, y, d + R(-.3, .3)); }, k * 160); }); }
+  function cannons(n = 60){ if(calm()) return; go(); [[-2 * U, H, -1.05], [W + 2 * U, H, -Math.PI + 1.05]].forEach(([x, y, d], k) => { setTimeout(() => { burst(x, y, { n:n / 2, dir:d, spread:.34, power:2.0, ring:false }); for(let i = 0; i < 2; i++) stream(x, y, d + R(-.3, .3)); }, k * 160); }); }
   function rain(n = 90, secs = 1.6){ if(calm()) return; go(); for(let i = 0; i < n; i++) setTimeout(() => { P.push(piece({ x:R(0, W), y:-3 * U, vx:R(-6, 6) * U, vy:R(8, 22) * U, gr:14 * U, life:R(3, 5), dr:.992 })); }, R(0, secs * 1000)); }
-  function stream(x, y, d){ const v = R(85, 125) * U; P.push({ k:'s', x, y, vx:Math.cos(d) * v, vy:Math.sin(d) * v, c:pick(COL), t:0, life:3.4, tail:[], ph:R(0, 6), w:R(.8, 1.2) * U }); }
+  function stream(x, y, d){ const v = R(85, 125) * U; P.push({ k:'s', x, y, vx:Math.cos(d) * v, vy:Math.sin(d) * v, c:pick(COL), t:0, life:3.4, tail:[], ph:R(0, 6), w:R(.38, .6) * U }); }
   function ring(x, y, c = '#fffaf0', r = 16){ if(calm()) return; go(); P.push({ k:'r', x, y, c, R:r * U, t:0, life:.55 }); }
   /* ink-outlined comic text that pops letter by letter, then floats off */
   function text(x, y, str, o = {}){ go(); P.push({ k:'t', x, y, str:String(str), c:o.color || '#ffd23f', s:(o.size || 5) * U, t:0, life:o.life || 1.7, rot:o.rot != null ? o.rot : R(-.09, .09), rise:o.rise == null ? 7 * U : o.rise * U }); }
@@ -43,14 +43,14 @@ const FX = (() => {
       if(p.k === 'p'){
         const d = Math.pow(p.dr, dt * 60); p.vx *= d; p.vy = p.vy * d + p.gr * dt; p.x += p.vx * dt + Math.sin(p.t * 5 + p.f) * U * .12; p.y += p.vy * dt; p.r += p.vr * dt; p.f += p.vf * dt;
         g.save(); g.translate(p.x, p.y); g.rotate(p.r); const f = Math.cos(p.f); g.scale(1, Math.abs(f) < .12 ? .12 : f); g.globalAlpha = k > .85 ? (1 - k) / .15 : 1; g.beginPath(); SHAPES[p.shape](p.s);
-        if(p.shape === 'squig'){ g.strokeStyle = INK; g.lineWidth = p.s * .75; g.stroke(); g.strokeStyle = p.c; g.lineWidth = p.s * .38; g.stroke(); }
-        else { g.fillStyle = f < 0 ? shade(p.c) : p.c; g.fill(); g.strokeStyle = INK; g.lineWidth = Math.max(1, U * .2); g.stroke(); }
+        if(p.shape === 'squig'){ g.lineCap = 'round'; g.strokeStyle = f < 0 ? shade(p.c) : p.c; g.lineWidth = p.s * .34; g.stroke(); }
+        else { g.fillStyle = f < 0 ? shade(p.c) : p.c; g.fill(); const gl = Math.max(0, 1 - Math.abs(Math.abs(f) - .82) * 7); if(gl > 0){ g.fillStyle = `rgba(255,255,255,${(.75 * gl).toFixed(2)})`; g.fill(); } }
         g.restore();
       } else if(p.k === 's'){
         p.vx *= Math.pow(.965, dt * 60); p.vy = p.vy * Math.pow(.965, dt * 60) + 34 * U * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.tail.unshift([p.x, p.y]); if(p.tail.length > 34) p.tail.pop();
-        if(p.tail.length > 2){ const line = (w, c) => { g.beginPath(); p.tail.forEach(([x, y], i) => { const o = Math.sin(i * .55 + p.ph + p.t * 5) * U * Math.min(1.3, i * .12); g[i ? 'lineTo' : 'moveTo'](x + o, y + Math.cos(i * .4 + p.ph) * U * .5 + i * p.t * .25 * U * .3); }); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }; g.globalAlpha = k > .8 ? (1 - k) / .2 : 1; line(p.w + U * .36, INK); line(p.w, p.c); g.globalAlpha = 1; }
+        if(p.tail.length > 2){ const line = (w, c) => { g.beginPath(); p.tail.forEach(([x, y], i) => { const o = Math.sin(i * .55 + p.ph + p.t * 5) * U * Math.min(1.3, i * .12); g[i ? 'lineTo' : 'moveTo'](x + o, y + Math.cos(i * .4 + p.ph) * U * .5 + i * p.t * .25 * U * .3); }); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }; g.globalAlpha = k > .8 ? (1 - k) / .2 : 1; line(p.w, shade(p.c)); line(p.w * .55, p.c); g.globalAlpha = 1; }
       } else if(p.k === 'r'){
-        const e = 1 - Math.pow(1 - k, 3), r = p.R * e, w = p.R * .3 * (1 - k); g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.lineWidth = w + U * .5; g.strokeStyle = INK; g.stroke(); g.lineWidth = w; g.strokeStyle = p.c; g.stroke();
+        const e = 1 - Math.pow(1 - k, 3), r = p.R * e, w = p.R * .3 * (1 - k); g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.lineWidth = w; g.strokeStyle = p.c; g.stroke();
       } else if(p.k === 'l'){
         const D = Math.hypot(W, H), e = 1 - Math.pow(1 - k, 2); g.fillStyle = p.c; g.globalAlpha = k > .6 ? (1 - k) / .4 : 1; for(const [a, r, w] of p.L){ const q = D * (r * .5 + e * .25); g.beginPath(); g.moveTo(p.x + Math.cos(a) * q, p.y + Math.sin(a) * q); g.lineTo(p.x + Math.cos(a - w) * D, p.y + Math.sin(a - w) * D); g.lineTo(p.x + Math.cos(a + w) * D, p.y + Math.sin(a + w) * D); g.fill(); } g.globalAlpha = 1;
       } else if(p.k === 'i'){
