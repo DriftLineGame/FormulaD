@@ -5,6 +5,8 @@ Object.assign(GAMES, {
   pl:{ name:'Past Lives', color:'#7a2fd0', bg:'#3a1470', blurb:'Answer as who you used to be. Find the odd soul.', rules:['You get hypnotized into a past life: maybe a snowman, maybe a toaster. Only you can see it.', 'Answer three questions as that character. Give hints, but never say what you are.', 'Everyone shares a secret connection except ONE odd soul. Find them. It might be you!'] },
   so:{ name:'Sort It Out', color:'#d9822b', bg:'#2c7a62', blurb:'Two teams, two stone giants, and way too many words.', rules:['Words fly to your phone. Drop each one in the right category.', 'Not your category? Pass it to the teammate who has it. Talk to each other!', 'BOMB? Throw it at the other team before it blows. Every correct word builds your giant.'] },
   ms:{ name:'Merch Madness', color:'#e0356f', bg:'#5a1840', blurb:'Draw it, write it, wear it. Then the shirts fight.', rules:['Draw something wild, then write two loud slogans.', 'Mix other people\'s drawings and slogans into the ultimate shirt.', 'Shirts battle in the arena. Vote for your favourite, and mash like crazy in the final!'] } });
+/* one flat colour per game: everything else on the screen is white, ink or yellow */
+const FLAT = { wave:'#2e9bff', hot:'#f9473d', scale:'#12b374', price:'#4353ff', hilo:'#0fa896', rush:'#f0326a', sketch:'#ff7547', fib:'#0e9fc4', mlt:'#f865ac', quip:'#ff8a1f', imp:'#3b3f8f', lm:'#7a4dff', an:'#cf4f1f', pl:'#8a45e6', so:'#2fa35f', ms:'#d9337e' }; Object.entries(FLAT).forEach(([k, c]) => { GAMES[k].color = GAMES[k].bg = c; });
 const G4 = (() => {
   const $ = s => document.querySelector(s), HOW = { hand:['✋', 'HANDS', 'Raise your hand… or don\'t', 'HANDS UP, OR DOWN!'], point:['👉', 'POINTING', 'Point at somebody', 'POINT AT SOMEONE!'], count:['🔢', 'FINGERS', 'Hold up 0 to 10 fingers', 'FINGERS UP!'], face:['😱', 'FACES', 'Make a face', 'MAKE THE FACE!'] }, SAY = { hand:'Raise your hand if ', point:'Point at the person who ', count:'Hold up fingers for ', face:'Make the face you\'d make when ' };
   const live = p => !p.late && !p.gone, ppl = () => S.players.filter(live), nm = pid => esc((P(pid) || {}).name || '?'), end = () => S.deadline - (Date.now() + clockOff), svg = d => `<svg viewBox="0 0 40 40">${d}</svg>`;
@@ -164,7 +166,7 @@ const G4 = (() => {
 const Host = (() => {
   let have = null, L = null, q = [], cur = null, vol = +(store.get('hostvol') ?? .9), last = '', used = {}, cool = 0, names = [];
   const key = s => { let h = 2166136261; const b = new TextEncoder().encode(s); for(const c of b) h = Math.imul(h ^ c, 16777619) >>> 0; return h.toString(16).padStart(8, '0') + (b.length & 0xfff).toString(16).padStart(3, '0'); };
-  async function load(){ try{ const [a, b] = await Promise.all([fetch('voice/have.json?v=4.0').then(r => r.json()), fetch('voice/lines.json?v=4.0').then(r => r.json())]); have = new Set(a); L = b; }catch(e){ have = new Set(); L = {}; } }
+  async function load(){ try{ const [a, b] = await Promise.all([fetch('voice/have.json?v=4.2').then(r => r.json()), fetch('voice/lines.json?v=4.2').then(r => r.json())]); have = new Set(a); L = b; }catch(e){ have = new Set(); L = {}; } }
   const url = t => have.has(key(t)) ? 'voice/' + key(t) + '.ogg' : S && S.voice && store.get('host') ? `${Server.base}/say?room=${S.code}&k=${store.get('host').key}&t=${encodeURIComponent(t)}` : null;
   /* say('key') plays a random recorded line; say('any text') reads it. fresh:1 = drop it if it would come late */
   function say(k, o = {}){

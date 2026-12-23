@@ -25,14 +25,14 @@ const FX = (() => {
     if(o.ring !== false) ring(x, y, o.color || '#fffaf0', o.r || 16);
   }
   /* two confetti cannons from the bottom corners, with paper streamers */
-  function cannons(n = 60){ if(calm()) return; go(); [[-2 * U, H, -1.05], [W + 2 * U, H, -Math.PI + 1.05]].forEach(([x, y, d], k) => { setTimeout(() => { burst(x, y, { n:n / 2, dir:d, spread:.34, power:2.0, ring:false }); for(let i = 0; i < 2; i++) stream(x, y, d + R(-.3, .3)); }, k * 160); }); }
-  function rain(n = 90, secs = 1.6){ if(calm()) return; go(); for(let i = 0; i < n; i++) setTimeout(() => { P.push(piece({ x:R(0, W), y:-3 * U, vx:R(-6, 6) * U, vy:R(8, 22) * U, gr:14 * U, life:R(3, 5), dr:.992 })); }, R(0, secs * 1000)); }
+  function cannons(n = 60){ if(calm()) return; go(); [[-2 * U, H, -1.05], [W + 2 * U, H, -Math.PI + 1.05]].forEach(([x, y, d], k) => { setTimeout(() => { burst(x, y, { n:n * .16, dir:d, spread:.34, power:2.0, ring:false }); }, k * 160); }); }
+  function rain(n = 90, secs = 1.6){ if(calm()) return; go(); n *= .3; for(let i = 0; i < n; i++) setTimeout(() => { P.push(piece({ x:R(0, W), y:-3 * U, vx:R(-6, 6) * U, vy:R(8, 22) * U, gr:14 * U, life:R(2, 3.2), dr:.992 })); }, R(0, secs * 1000)); }
   function stream(x, y, d){ const v = R(85, 125) * U; P.push({ k:'s', x, y, vx:Math.cos(d) * v, vy:Math.sin(d) * v, c:pick(COL), t:0, life:3.4, tail:[], ph:R(0, 6), w:R(.38, .6) * U }); }
   function ring(x, y, c = '#fffaf0', r = 16){ if(calm()) return; go(); P.push({ k:'r', x, y, c, R:r * U, t:0, life:.55 }); }
   /* ink-outlined comic text that pops letter by letter, then floats off */
   function text(x, y, str, o = {}){ go(); P.push({ k:'t', x, y, str:String(str), c:o.color || '#ffd23f', s:(o.size || 5) * U, t:0, life:o.life || 1.7, rot:o.rot != null ? o.rot : R(-.09, .09), rise:o.rise == null ? 7 * U : o.rise * U }); }
   /* radial comic speed lines behind a big moment */
-  function speed(c = 'rgba(255,255,255,.5)', x = W / 2, y = H / 2, life = .8){ if(calm()) return; go(); x = x || innerWidth / 2; y = y || innerHeight / 2; P.unshift({ k:'l', x, y, c, t:0, life, L:Array.from({ length:46 }, (_, i) => [i / 46 * 6.283 + R(-.05, .05), R(.32, .55), R(.012, .04)]) }); }
+  function speed(){}                                                // speed lines retired: the look is calm now
   function splat(x, y, c = INK, r = 14){ if(calm()) return; go(); const n = 13; P.push({ k:'i', x, y, c, t:0, life:.9, L:Array.from({ length:n }, (_, i) => [i / n * 6.283, R(.55, 1.15) * r * U]), D:Array.from({ length:8 }, () => [R(0, 6.3), R(1.1, 1.9) * r * U, R(.6, 1.6) * U]) }); }
   const pop = t => t < .5 ? 1.35 * Math.sin(t * Math.PI) * (1 - t * .3) + t * .05 : 1 + .16 * Math.exp(-(t - .5) * 7) * Math.cos((t - .5) * 16);
   function tick(now){

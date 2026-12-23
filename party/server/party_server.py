@@ -11,7 +11,7 @@ import games4 as G4
 import voice as VC
 import profiles as PROF
 
-VERSION = "4.0"
+VERSION = "4.2"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}

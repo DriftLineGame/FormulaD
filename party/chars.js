@@ -55,7 +55,8 @@ const Chars = (() => {
     if(m === 'sleep') return `<ellipse cx="50" cy="${y + 5}" rx="5" ry="4" fill="${K}"/>`;
     return `<path d="M37 ${y} Q50 ${y + 12} 63 ${y}" fill="none" ${st}/>${f}`;
   }
-  function svg(i, color, mood = 'ok'){
+  const svg = (i, color, mood) => flat(raw(i, color, mood));
+  function raw(i, color, mood = 'ok'){
     const [b, t, e, x] = CAST[((i % CAST.length) + CAST.length) % CAST.length], ty = TOPY[b], ey = ty + (b === 5 ? 27 : 23), my = ey + (e === 1 ? 21 : 18);
     return `<svg class="ch m-${mood}" viewBox="0 -4 100 108"><g class="chb"><g transform="translate(0 ${ty})">${['beanie', 'crown', 'bow', 'prop', 'curl', 'antenna', 'sprout'].includes(t) ? '' : TOP[t](color)}</g><path d="${BODY[b]}" fill="${color}" ${st}/>
       <path d="M${b === 5 ? 38 : 26} ${ty + 22} Q${b === 5 ? 40 : 28} ${ty + 11} ${b === 5 ? 46 : 38} ${ty + 8}" stroke="#fff" stroke-opacity=".55" stroke-width="5" stroke-linecap="round" fill="none"/>
@@ -80,5 +81,7 @@ const Chars = (() => {
     '🎉':`<path d="M12 90 L34 36 L66 68Z" fill="#ffd23f" ${st}/><path d="M22 66 L38 82 M29 49 L55 74" ${sw(6,'#ff3b4e')}/><ellipse cx="50" cy="52" rx="22" ry="9" transform="rotate(45 50 52)" fill="#ff8a1f" ${st}/><path d="M56 34 C52 20 66 18 60 6 M68 46 C82 50 82 36 94 42" fill="none" stroke="#38c6ff" stroke-width="6" stroke-linecap="round"/><g ${sw(3)}><circle cx="78" cy="20" r="6" fill="#ff5fa2"/><rect x="38" y="12" width="10" height="10" transform="rotate(20 43 17)" fill="#19c37d"/><rect x="80" y="60" width="10" height="10" transform="rotate(35 85 65)" fill="#ffd23f"/></g>`,
   };
   const sticker = k => `<svg class="rx" viewBox="-4 -4 108 108">${R[k] || R['❤️']}</svg>`;
+  /* flat look: shapes lose their outline, thin line-work stays */
+  const flat = s => s.replace(/<(path|circle|rect|g|ellipse)([^>]*)>/g, (m, t, a) => /fill="(?!none)/.test(a) ? `<${t}${a.replace(/ stroke(-\w+)?="[^"]*"/g, '')}>` : m);
   return { svg, sticker, count:CAST.length };
 })();

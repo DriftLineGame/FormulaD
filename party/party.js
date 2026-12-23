@@ -121,7 +121,7 @@ function av(p, cls = '', mood){
 }
 /* a little face for the end of a dial needle */
 const face = p => p.photo && Server.base && S ? `<image href="${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}" x="-9" y="-9" width="18" height="18" clip-path="circle(9px at 9px 9px)" preserveAspectRatio="xMidYMid slice"/><circle r="9" fill="none" stroke="#16131f" stroke-width="1.8"/>` : Chars.svg(S ? S.avatars.indexOf(p.avatar) : 0, p.color).replace('<svg ', '<svg x="-10" y="-13" width="20" height="21.6" ');
-const PHASE_BG = { lobby:'#2459ff', menu:'#2459ff', vote:'#ffc21a', vote_r:'#ffc21a', scores:'#13b9a0', podium:'#ffb800' };
+const PHASE_BG = { lobby:'#2f5bff', menu:'#2f5bff', vote:'#2f5bff', vote_r:'#2f5bff', scores:'#f59b14', podium:'#f59b14' };
 function bgFor(){ if(!S) return '#2459ff'; if(PHASE_BG[S.phase]) return PHASE_BG[S.phase]; const g = GAMES[S.game]; return g ? g.bg : '#2459ff'; }
 
 /* ------------------------------------------------------------------ the Wavelength dial */
@@ -166,7 +166,7 @@ function boot(){
   setTimeout(() => $('#splash').remove(), 1700);
   if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
   else if(h.startsWith('join/') || h.startsWith('play/')){ role = 'phone'; code = h.split('/')[1].toUpperCase(); document.body.className = 'phone'; Shapes.load(); FX.init(); const s = store.get('seat'); if(s && s.code === code) me = s.pid; Phone.render(); Server.find().then(() => Net.open()); }
-  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=4.0').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
+  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=4.2').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
   else home();
 }
 function home(){
@@ -197,11 +197,12 @@ const TV = (() => {
       <div id="hostface"><i></i><i></i><i></i><i></i><i></i></div><div class="brand sticker"><img src="../assets/sc-logo.webp" alt=""><b>SCODE <span>PARTY</span></b></div>
       <div class="codechip sticker" id="tvcode2"></div><div class="hostbar" id="hostbar"></div>
       <div id="lower"></div><div id="paused" hidden><div class="pbig"><b>PAUSED</b><span>Press space or tap Resume</span><button class="btn big" id="resume">Resume</button></div></div><div id="modal" hidden></div><div class="tvfoot"><img src="../assets/sc-logo.webp" alt=""><span>Powered by SCODE</span></div><div id="tvcode" hidden></div><div id="wipe"></div>`;
+    let mt = 0; addEventListener('mousemove', () => { document.body.classList.add('mm'); clearTimeout(mt); mt = setTimeout(() => document.body.classList.remove('mm'), 2500); });     // host buttons only show when the mouse moves
     $('#resume').onclick = () => Net.send({ t:'pause' });
     $('#app').addEventListener('click', e => { const el = e.target.closest('[data-who]'); if(el) kickCard(el.dataset.who); });
     addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
       if(e.code === 'Escape') $('#modal').hidden = true; else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
-    if(!qs.has('no3d')) import('./worlds.js?v=4.0').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
+    if(!qs.has('no3d')) import('./worlds.js?v=4.2').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
   }
   const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
   const full = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
@@ -225,7 +226,7 @@ const TV = (() => {
   let reel = null, showPh = '', seen = [];
   function showcase(){
     if(reel || !S) return; showPh = S.phase; seen = S.players.map(p => p.pid); reel = {}; $('#modal').hidden = true;
-    import('./showcase.js?v=4.0').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
+    import('./showcase.js?v=4.2').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
   }
   function showTick(){ if(!reel || !reel.running) return; if(S.phase !== showPh) return reel.stop(); S.players.forEach(p => { if(!seen.includes(p.pid)){ seen.push(p.pid); reel.joined(`${av(p, '', 'happy')}<span>${esc(p.name)} is in!</span>`); } }); }
   function host(){
@@ -253,7 +254,7 @@ const TV = (() => {
     else update(st);
   }
   function wipe(){                                               // slanted panels slam across with the game's 3D icon in the middle
-    const w = $('#wipe'), k = S.phase === 'podium' ? 'trophy' : GAMES[S.game] && !['lobby', 'menu', 'vote', 'vote_r'].includes(S.phase) ? S.game : 'star', cs = ['#16131f', '#ffd23f', bgFor(), '#fffaf0', bgFor(), '#16131f'];
+    const w = $('#wipe'), k = S.phase === 'podium' ? 'trophy' : GAMES[S.game] && !['lobby', 'menu', 'vote', 'vote_r'].includes(S.phase) ? S.game : 'star', cs = ['#ffffff', bgFor()];
     w.innerHTML = cs.map((c, i) => `<i style="--i:${i};background:${c}"></i>`).join('') + ic(k); w.className = ''; void w.offsetWidth; w.className = 'go'; clearTimeout(w._t); w._t = setTimeout(() => { w.className = ''; w.innerHTML = ''; }, 1500);
   }
   function timerHtml(){ return S.deadline ? `<div class="tring" id="tring"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/><circle id="tarc" cx="20" cy="20" r="17"/></svg><b id="tnum"></b></div>` : ''; }
@@ -286,7 +287,7 @@ const TV = (() => {
           <p class="hint">${S.players.length < 3 ? 'Need at least 3 players to start.' : 'Click a game, or let the phones vote!'} Click a player's name to remove them.</p></div>
         <div class="lright sticker"><h3>${ph === 'menu' ? 'Tonight\'s standings' : `Players <span>${S.players.length}/12</span>`}</h3><div class="plist" id="plist"></div></div></div>`;
       try{ new QRCode($('#qr'), { text:url, width:180, height:180, colorDark:'#1b1033', colorLight:'#ffffff' }); }catch(e){ $('#qr').textContent = S.code; }
-      st.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { Snd.unlock(); Net.send({ t:'start', game:b.dataset.g }); });
+      st.querySelectorAll('.gcard').forEach(b => { const h = st.querySelector('.lmid .hint'); b.onmouseenter = () => { h.dataset.t = h.dataset.t || h.textContent; h.textContent = b.querySelector('small').textContent; }; b.onmouseleave = () => { if(h.dataset.t) h.textContent = h.dataset.t; h.dataset.t = ''; }; }); st.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { Snd.unlock(); Net.send({ t:'start', game:b.dataset.g }); });
       $('#surp').onclick = () => { const ks = Object.keys(GAMES), f = ks.filter(k => !(S.played || []).includes(k)), o = f.length ? f : ks; Net.send({ t:'start', game:o[Math.random() * o.length | 0] }); };
       $('#nightbtn').onclick = () => Net.send({ t:'night', on:!S.night });
       $('#votebtn').onclick = () => Net.send({ t:'vote' });
@@ -542,9 +543,9 @@ const TV = (() => {
       const rows = [...S.players].sort((a, b) => b.score - a.score), has = !!window.Stage;
       const pod = [1, 0, 2].map(k => rows[k] ? `<div class="pod p${k + 1}" style="--c:${rows[k].color}">${has ? '' : av(rows[k], 'huge', 'happy')}<b>${esc(rows[k].name)}</b><span>${rows[k].score}</span>${has ? '' : `<div class="blk">${k + 1}</div>`}</div>` : '').join('');
       st.innerHTML = `<div class="podium ${has ? 'p3d' : ''}"><h1 class="shout">PARTY CHAMPION${rows[0] ? ': ' + esc(rows[0].name) : ''}</h1><div class="pgrid"><div class="pods">${pod}</div>
-        <div class="awards">${(S.awards || []).map((a, i) => { const p = P(a.pid); return p ? `<div class="award sticker" style="--c:${p.color};animation-delay:${3.6 + i * .45}s">${av(p, '', 'happy')}<div><small>${a.title}</small><b>${esc(p.name)}</b><em>${a.n} ${unit(a.n, a.unit)}</em></div></div>` : ''; }).join('')}</div></div>
+        <div class="awards">${(S.awards || []).slice(0, 5).map((a, i) => { const p = P(a.pid); return p ? `<div class="award sticker" style="--c:${p.color};animation-delay:${3.6 + i * .45}s">${av(p, '', 'happy')}<div><small>${a.title}</small><b>${esc(p.name)}</b><em>${a.n} ${unit(a.n, a.unit)}</em></div></div>` : ''; }).join('')}</div></div>
         <div class="rest">${rows.slice(3).map((p, k) => `<span>${k + 4}. ${esc(p.name)} · ${p.score}</span>`).join('')}</div></div>`;
-      later(3000, () => { FX.speed(); FX.cannons(110); window.Stage && Stage.punch(); }); [4600, 6200, 8200].forEach(t => later(t, () => FX.burst(innerWidth * (.15 + Math.random() * .4), innerHeight * (.15 + Math.random() * .3), { n:40, r:9 }))); later(3400, () => FX.rain(140, 5));
+      later(3000, () => { FX.speed(); FX.cannons(110); window.Stage && Stage.punch(); });
       return;
     }
   }
@@ -639,7 +640,7 @@ const Phone = (() => {
   }
   function ring(prof, size = 46){ const k = prof ? prof.into / prof.need : 0, c = 2 * Math.PI * 19; return `<svg class="lvr" viewBox="0 0 44 44" style="width:${size}px;height:${size}px"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" class="on" style="stroke-dasharray:${c};stroke-dashoffset:${c * (1 - k)}"/><text x="22" y="27.5">${prof ? prof.lv : 1}</text></svg>`; }
   function joinScreen(root){
-    if(shown === 'join' + gone) return; shown = 'join' + gone; document.body.style.setProperty('--bg', '#2459ff'); const nm = Me.get('name') || '', ph = Me.get('photo');
+    if(shown === 'join' + gone) return; shown = 'join' + gone; document.body.style.setProperty('--bg', '#2f5bff'); Pat.phone('lobby', '#2f5bff'); const nm = Me.get('name') || '', ph = Me.get('photo');
     if(gone !== null){ root.innerHTML = `<div class="bgfx">${shapes(8)}</div><div class="pwrap center"><div class="bye">${Chars.svg(2, '#ffd23f', 'sad')}</div><h1 class="logo small">You've left the party</h1><p>${gone ? 'The host blocked this phone from the room.' : 'The host removed you from the room.'}</p>${gone ? '' : '<button class="btn big" id="again">Ask to join again</button>'}</div>`; const a = $('#again'); if(a) a.onclick = () => { gone = null; render(); }; return; }
     root.innerHTML = `<div class="bgfx">${shapes(8)}</div><div class="pwrap center"><h1 class="wordmark">SCODE<b>PARTY</b></h1><div class="roomtag">ROOM <b>${esc(code || '')}</b></div>
       <form id="jf" class="stack jcard">${nm ? `<div class="wb">${ph ? `<span class="av xl"><img src="${ph}" alt=""></span>` : `<span class="av xl chr" style="--c:#ffd23f">${Chars.svg(6, '#ffd23f', 'happy')}</span>`}<p>Welcome back!</p></div>` : `<div class="wb"><span class="av xl chr" style="--c:#ffd23f">${Chars.svg(6, '#ffd23f', 'happy')}</span><p>What should we call you?</p></div>`}<input id="jn" maxlength="14" placeholder="Your name" autocomplete="off" enterkeyhint="go" value="${esc(nm)}"><button class="btn big">Join the party</button></form><small class="pow">Made and powered by SCODE</small></div>`;
@@ -672,7 +673,7 @@ const Phone = (() => {
     const root = $('#app');
     if(!me || !S || !P(me)) return joinScreen(root);
     const p = P(me), y = S.you || {}, ph = S.phase, isRes = /_r$|_fr$|_br$/.test(ph) && ph !== 'vote_r' && !(ph === 'an_r' && !S.an.res.over); shell(root, p);
-    $('#ppause').hidden = !S.paused; document.body.style.setProperty('--bg', bgFor()); document.body.dataset.ph = ph; document.body.dataset.game = ['lobby', 'menu', 'vote', 'vote_r', 'scores', 'podium'].includes(ph) ? '' : S.game || ''; header(p, isRes && !p.late);
+    $('#ppause').hidden = !S.paused; document.body.style.setProperty('--bg', bgFor()); document.body.dataset.ph = ph; Pat.phone(['lobby', 'menu', 'vote', 'vote_r'].includes(ph) ? 'lobby' : ['scores', 'podium'].includes(ph) ? 'gold' : S.game, bgFor()); document.body.dataset.game = ['lobby', 'menu', 'vote', 'vote_r', 'scores', 'podium'].includes(ph) ? '' : S.game || ''; header(p, isRes && !p.late);
     const mk = ph + S.round + 'e' + (S.ep || 0) + (S.wave ? S.wave.round : '') + (S.sketch ? S.sketch.art : ''); if(mk !== memKey){ memKey = mk; const keep = { sk:mem.sk, skFor:mem.skFor, skc:mem.skc, skw:mem.skw }; mem = keep; draft = ph === 'quip_w' && draft._q ? draft : { _q:ph === 'quip_w' }; Phone._dv = Phone._gv = null; $('#tbar')._tot = 0; window.scrollTo(0, 0); }
     const pb = $('#pb'), y2 = Object.assign({}, y, { prof:ph === 'lobby' || ph === 'menu' ? y.prof : 0, rp:0, xp:0 }), key = mk + '|' + (S.quip ? S.quip.idx : '') + '|' + JSON.stringify(y2) + '|' + (ph === 'lobby' || ph === 'menu' ? p.photo + JSON.stringify(S.players.map(q => [q.avatar, q.color, q.name])) + S.phase : '');
     if(isRes && !p.late) return result(pb, p); clearTimeout(resT); resKey = '';

@@ -1,6 +1,6 @@
 /* SCODE Party showcase: an endless 3D game-show reel for the TV. One unbroken camera move around 13 stages, one per game.
    Everything is a pure function of time, so it loops perfectly and never drifts. Works with or without a room open. */
-import { T, PROPS, mesh, mat, ext, gloss, creased, at, grp, rbox, tube, starShape, wedge, poly } from './props3d.js?v=4.0';
+import { T, PROPS, mesh, mat, ext, gloss, creased, at, grp, rbox, tube, starShape, wedge, poly } from './props3d.js?v=4.2';
 const PI = Math.PI, TAU = PI * 2, STAY = 8.6, N = 18, LOOP = STAY * N, RING = 66, INK = 0x16131f, GOLD = 0xffc62e, CREAM = 0xfff6e2;
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, seg = (t, a, b) => clamp((t - a) / (b - a)), sm = x => x * x * x * (x * (x * 6 - 15) + 10), mix = (a, b, k) => a + (b - a) * k;
 const io = (t, a, b) => sm(seg(t, a, b)), out3 = x => 1 - Math.pow(1 - x, 3), spring = (t, f = 9, d = 5) => t <= 0 ? 0 : 1 - Math.exp(-d * t) * Math.cos(f * t), hash = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
