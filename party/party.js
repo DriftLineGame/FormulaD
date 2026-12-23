@@ -11,6 +11,8 @@ const GAMES = {
     rules:['A spicy statement appears. Drag your needle to where you HONESTLY stand.', 'Then drop a gold pin where you think the ROOM AVERAGE will land.', 'Closest pin scores. The spiciest opinion gets a bravery bonus. Watch for GUESS SOMEONE rounds!'] },
   scale:{ name:'Scale It', icon:'📏', color:'#19c37d', bg:'#19c37d', blurb:'How big is it REALLY? Stretch it to real-life size.',
     rules:['Two things appear. One of them is a fixed size, like a car.', 'On your phone, stretch or shrink the other one until it matches its REAL size.', 'Every picture is truly to scale. Watch for HOW MANY rounds! The last round is double.'] },
+  geo:{ name:'Scale It 2.0', icon:'🌍', color:'#5f9e14', bg:'#5f9e14', blurb:'Every country in the world. How big are they REALLY?',
+    rules:['Two countries show up. One is locked at its true size.', 'Pinch or slide the other one until it\'s the right size next to it. No numbers, no clues.', 'Then they get stacked, true to scale. Maps have been lying to you! The last round is double.'] },
   price:{ name:'Price Check', icon:'🏷️', color:'#203a9e', bg:'#203a9e', blurb:'Guess the price in Canadian dollars. Closest wins!',
     rules:['A product appears on the big screen.', 'Type your best guess in Canadian dollars. In CART rounds, guess the total of three things.', 'Closer means more points, plus +100 for closest WITHOUT going over. Real Canadian prices, with the source shown!'] },
   hilo:{ name:'Higher or Lower', icon:'↕️', color:'#0f8f6a', bg:'#0f8f6a', blurb:'Bigger? Pricier? Older? Faster? One miss and you\'re a ghost.',
@@ -33,6 +35,7 @@ const KIND = {
   fib:{ stakes:'💰 HIGH STAKES: truth is +400, but falling for a lie costs −200!', speed:'⚡ SPEED ROUND: 22 seconds to lie, 15 to vote!', double:'⭐ FINAL ROUND: DOUBLE POINTS' },
   imp:{ written:'✍️ WRITTEN CLUES: everyone types one word on their phone, then the TV reveals them all!', undercover:'🎭 UNDERCOVER: one of you has a DIFFERENT word and doesn\'t know it!', double:'👥 TWO IMPOSTERS this round, and they don\'t know each other!', silent:'🤐 SILENT ROUND: ACT OUT your clue. No words, no sounds!' },
 };
+KIND.geo = { blitz:'⚡ BLITZ: half the time!', double:'⭐ FINAL ROUND: DOUBLE POINTS' };
 KIND.scale = { many:'HOW MANY? Same game, new question', double:'⭐ FINAL ROUND: DOUBLE POINTS' };
 KIND.price = { cart:'SHOPPING CART: add up all three!', double:'⭐ FINAL ROUND: DOUBLE POINTS' };
 const fmtM = m => m < .01 ? `${+(m * 1000).toPrecision(2)} mm` : m < 1 ? `${+(m * 100).toPrecision(2)} cm` : m < 1000 ? `${+m.toPrecision(m < 10 ? 2 : 3)} m` : `${+(m / 1000).toPrecision(3)} km`;
@@ -164,9 +167,9 @@ function boot(){
   const h = location.hash.replace('#', '');
   setTimeout(() => $('#splash').classList.add('out'), 1100);
   setTimeout(() => $('#splash').remove(), 1700);
-  if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
+  if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); Lands.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
   else if(h.startsWith('join/') || h.startsWith('play/')){ role = 'phone'; code = h.split('/')[1].toUpperCase(); document.body.className = 'phone'; Shapes.load(); FX.init(); const s = store.get('seat'); if(s && s.code === code) me = s.pid; Phone.render(); Server.find().then(() => Net.open()); }
-  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=4.2').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
+  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=4.3').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
   else home();
 }
 function home(){
@@ -202,7 +205,7 @@ const TV = (() => {
     $('#app').addEventListener('click', e => { const el = e.target.closest('[data-who]'); if(el) kickCard(el.dataset.who); });
     addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
       if(e.code === 'Escape') $('#modal').hidden = true; else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
-    if(!qs.has('no3d')) import('./worlds.js?v=4.2').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
+    if(!qs.has('no3d')) import('./worlds.js?v=4.3').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
   }
   const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
   const full = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
@@ -226,7 +229,7 @@ const TV = (() => {
   let reel = null, showPh = '', seen = [];
   function showcase(){
     if(reel || !S) return; showPh = S.phase; seen = S.players.map(p => p.pid); reel = {}; $('#modal').hidden = true;
-    import('./showcase.js?v=4.2').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
+    import('./showcase.js?v=4.3').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
   }
   function showTick(){ if(!reel || !reel.running) return; if(S.phase !== showPh) return reel.stop(); S.players.forEach(p => { if(!seen.includes(p.pid)){ seen.push(p.pid); reel.joined(`${av(p, '', 'happy')}<span>${esc(p.name)} is in!</span>`); } }); }
   function host(){
@@ -274,7 +277,7 @@ const TV = (() => {
   const ctx = () => ({ head, later, timerHtml, update, row, show, redo:() => { shown = ''; render(); } });
   function enter(st){
     const ph = S.phase, g = GAMES[S.game];
-    if(G4.tv(st, ctx()) || G3.tv(st, ctx())) return;
+    if(G5.tv(st, ctx()) || G4.tv(st, ctx()) || G3.tv(st, ctx())) return;
     if(ph === 'lobby' || ph === 'menu'){
       const url = joinUrl();
       const sorted = [...S.players].sort((a, b) => b.score - a.score);
@@ -635,7 +638,7 @@ const Phone = (() => {
   /* how long the TV reveal takes, so phones never spoil it */
   function revealMs(){
     const ph = S.phase, n = o => Object.keys(o || {}).length;
-    return ({ wave_r:() => 3600 + n(S.wave.guesses) * 700, hot_r:() => 2800 + n(S.hot.ops) * 450, scale_r:() => 4200 + n(S.scale.guesses) * 200, price_r:() => 3000 + n(S.price.guesses) * 260, hilo_r:() => 2100, lm_r:() => 1200, an_r:() => 1500 + Object.keys(S.an.res.votes).length * 330, pl_r:() => 2300 + S.pl.res.order.length * 1700, so_r:() => 900, ms_br:() => 1500, ms_fr:() => 1700, rush_r:() => 700 + n(S.rush.res.vals) * 330, sketch_r:() => 1700 + (S.sketch.reveal.length - 1) * 2800,
+    return ({ wave_r:() => 3600 + n(S.wave.guesses) * 700, hot_r:() => 2800 + n(S.hot.ops) * 450, scale_r:() => 4200 + n(S.scale.guesses) * 200, geo_r:() => 4200 + n(S.geo.guesses) * 200, price_r:() => 3000 + n(S.price.guesses) * 260, hilo_r:() => 2100, lm_r:() => 1200, an_r:() => 1500 + Object.keys(S.an.res.votes).length * 330, pl_r:() => 2300 + S.pl.res.order.length * 1700, so_r:() => 900, ms_br:() => 1500, ms_fr:() => 1700, rush_r:() => 700 + n(S.rush.res.vals) * 330, sketch_r:() => 1700 + (S.sketch.reveal.length - 1) * 2800,
       fib_r:() => 2300 + (S.fib.reveal.length - 1) * 3200, mlt_r:() => 3000, quip_r:() => 1200, quip_fr:() => 1400, imp_r:() => 4200 + n(S.imp.res.votes) * 400, imp_gr:() => 600 }[ph] || (() => 0))();
   }
   function ring(prof, size = 46){ const k = prof ? prof.into / prof.need : 0, c = 2 * Math.PI * 19; return `<svg class="lvr" viewBox="0 0 44 44" style="width:${size}px;height:${size}px"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" class="on" style="stroke-dasharray:${c};stroke-dashoffset:${c * (1 - k)}"/><text x="22" y="27.5">${prof ? prof.lv : 1}</text></svg>`; }
@@ -682,6 +685,7 @@ const Phone = (() => {
     const fresh = shown.split('|')[0] !== mk; shown = key; if(fresh){ pb.classList.remove('in'); void pb.offsetWidth; pb.classList.add('in'); }
     if(p.late && !['lobby', 'menu', 'scores', 'podium', 'intro'].includes(ph)){ pb.innerHTML = look('You joined mid-game', 'You\'ll play from the next game. Watch the TV!'); return; }
     if(G4.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;
+    if(G5.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;
     if(G3.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;
 
     if(ph === 'lobby' || ph === 'menu'){

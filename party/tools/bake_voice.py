@@ -6,7 +6,8 @@ from voice import key, speakable, VOICE, SPEED
 def lines():
     import prompts, prompts2, prompts3, prompts6
     for v in json.load(open(os.path.join(V, "lines.json"), encoding="utf-8")).values(): yield from v
-    for k in ("wave hot scale price hilo rush sketch fib mlt quip imp lm an pl so ms").split(): pass
+    yield "Scale It 2.0!"
+    for c in json.load(open(os.path.join(P, "countries.json"), encoding="utf-8")): yield f"How big is {'the ' if c['the'] else ''}{c['name']}?"
     for a, v in prompts6.AN.items():
         for x in v: yield {"hand": "Raise your hand if ", "point": "Point at the person who ", "count": "Hold up fingers for ", "face": "Make the face you'd make when "}[a] + x + "."
     yield from prompts6.PL_Q

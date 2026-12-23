@@ -3,7 +3,7 @@ window.Pat = (() => {
   const img = {}, get = k => img[k] || (img[k] = new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = `icons/${k}.webp`; }));
   const hex = c => { const n = parseInt(String(c).replace('#', ''), 16); return [n >> 16, n >> 8 & 255, n & 255]; }, mixc = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k)), css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
   const lift = (c, k) => css(mixc(hex(c), [255, 255, 255], k)), sink = (c, k) => css(mixc(hex(c), [18, 6, 58], k)), rnd = i => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
-  const MIX = { lobby:['wave', 'hot', 'scale', 'price', 'rush', 'sketch', 'mlt', 'quip', 'imp', 'lm', 'pl', 'ms', 'so', 'fib', 'hilo'], gold:['trophy', 'star'] };
+  const MIX = { lobby:['wave', 'hot', 'scale', 'geo', 'price', 'rush', 'sketch', 'mlt', 'quip', 'imp', 'lm', 'pl', 'ms', 'so', 'fib', 'hilo'], gold:['trophy', 'star'] };
   let grain;
   function noise(){ if(grain) return grain; const c = grain = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), d = g.createImageData(256, 256); for(let i = 0; i < d.data.length; i += 4){ const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 26; } g.putImageData(d, 0, 0); return c; }
   function small(g, k, x, y, r){ g.beginPath(); if(k === 0) g.arc(x, y, r * .55, 0, 7); else if(k === 1){ g.arc(x, y, r * .8, 0, 7); g.arc(x, y, r * .42, 0, 7, true); } else { const w = r * .3; g.roundRect(x - r * .9, y - w, r * 1.8, w * 2, w); g.roundRect(x - w, y - r * .9, w * 2, r * 1.8, w); } g.fill(); }

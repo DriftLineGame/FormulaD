@@ -1,5 +1,6 @@
 /* SCODE Party 3D props: every shape built in code, with a toon look and ink outlines. Used by the TV stage and to render the game icons. */
 import * as T from './vendor/three.module.min.js';
+import { LAND } from './globe.js';
 export { T };
 const INK = 0x16131f;
 let ramp = null;
@@ -40,7 +41,11 @@ export function tube(pts, r0, r1, seg = 40){                      // a tube whos
 }
 export const starShape = (n = 5, R = 1, r = .48) => poly(Array.from({ length:n * 2 }, (_, i) => { const a = Math.PI / 2 + i * Math.PI / n, q = i % 2 ? r : R; return [Math.cos(a) * q, Math.sin(a) * q]; }));
 export const wedge = (a, b, r) => { const s = new T.Shape(); s.moveTo(0, 0); s.absarc(0, 0, r, a, b, false); s.lineTo(0, 0); return s; };
+/* a painted globe: blue sea, raised green land, white poles */
+let globeT = null; function globeMap(){ if(globeT) return globeT; const c = document.createElement('canvas'), q = document.createElement('canvas'); c.width = q.width = 1024; c.height = q.height = 512; const g = c.getContext('2d'), h = q.getContext('2d'), p = new Path2D(LAND); g.fillStyle = '#2f86ff'; g.fillRect(0, 0, 1024, 512); g.lineJoin = 'round'; g.strokeStyle = '#7cc0ff'; g.lineWidth = 9; g.stroke(p); g.fillStyle = '#3fc95a'; g.fill(p); g.fillStyle = '#ffffff'; g.fillRect(0, 456, 1024, 56); g.save(); g.clip(p); g.fillRect(0, 0, 1024, 52); g.restore(); h.fillStyle = '#000'; h.fillRect(0, 0, 1024, 512); h.filter = 'blur(1.5px)'; h.fillStyle = '#fff'; h.fill(p); const t = new T.CanvasTexture(c), b = new T.CanvasTexture(q); t.colorSpace = T.SRGBColorSpace; t.anisotropy = b.anisotropy = 8; return globeT = [t, b]; }
+export function globe(r = 1.12){ const [map, bumpMap] = globeMap(), m = new T.Mesh(new T.SphereGeometry(r, 64, 44), new T.MeshStandardMaterial({ map, bumpMap, bumpScale:3, roughness:.34 })); m.castShadow = m.receiveShadow = true; m.rotation.y = .28; return m; }
 export const PROPS = {
+  geo(){ const b = globe(), tilt = grp(b, mesh(new T.CylinderGeometry(.07, .07, 2.62, 16), 0xffc21a, 0)), arc = mesh(new T.TorusGeometry(1.33, .085, 16, 60, Math.PI), 0xffc21a, 0); arc.rotation.z = -Math.PI / 2; tilt.add(arc); tilt.rotation.z = -.38; const g = grp(tilt, at(mesh(new T.CylinderGeometry(.1, .13, .42, 20), 0xffc21a, 0), -.02, -1.5), at(mesh(new T.CylinderGeometry(.62, .78, .24, 40), 0xff5a4e, 0), -.02, -1.76)); g.position.y = .28; g.userData.ball = b; return grp(g); },
   wave(){
     const g = new T.Group(), cols = [0x4fc3f7, 0xffd23f, 0xff8a1f, 0xff3b4e, 0xff8a1f, 0xffd23f, 0x4fc3f7], w = [.19, .09, .09, .09, .09, .09, .36]; let a = Math.PI;
     const base = new T.Shape(); base.absarc(0, 0, 1.45, 0, Math.PI, false); base.lineTo(1.45, 0); g.add(at(mesh(ext(base, .34, .08), 0xfffaf0, .06), 0, -.6));

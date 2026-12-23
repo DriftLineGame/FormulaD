@@ -1,9 +1,9 @@
 /* SCODE Party v3 screens: Scale It, Price Check, Higher or Lower, Reaction Rush, Sketch & Guess (TV and phone). */
 'use strict';
 /* ------------------------------------------------------------------ to-scale silhouettes */
-const Shapes = (() => {
+const shapeSet = file => {
   let map = null, wait = null;
-  function load(){ return wait || (wait = fetch('shapes.json?v=3.0').then(r => r.json()).then(a => { map = {}; a.forEach(x => map[x.id] = x); return map; }).catch(() => { wait = null; return null; })); }
+  function load(){ return wait || (wait = fetch(file).then(r => r.json()).then(a => { map = {}; a.forEach(x => map[x.id] = x); return map; }).catch(() => { wait = null; return null; })); }
   const get = id => map && map[id];
   /* an SVG whose box is exactly the real width x height at `k` pixels per metre */
   function svg(id, k, cls = '', style = ''){ const s = get(id); if(!s) return ''; const L = Math.max(s.w, s.h), a = s.w / L * s.u, b = s.h / L * s.u; return `<svg class="shp ${cls}" style="width:${(s.w * k).toFixed(2)}px;height:${(s.h * k).toFixed(2)}px;${style}" viewBox="0 0 ${a.toFixed(1)} ${b.toFixed(1)}" preserveAspectRatio="none"><path d="${s.p}" fill-rule="evenodd"/></svg>`; }
@@ -17,7 +17,8 @@ const Shapes = (() => {
       ${fr > .06 ? `<g class="lu part" style="--i:1" transform="translate(${b.w * full} ${a.h + gap + rowH - b.h})"><g clip-path="url(#${id}c)"><use href="#${id}" class="${full % 2 ? 'odd' : ''}"/></g></g>` : ''}</svg>`;
   }
   return { load, get, svg, fit, line };
-})();
+};
+const Shapes = shapeSet('shapes.json?v=3.0');
 
 /* ------------------------------------------------------------------ helpers shared by TV and phones */
 const G3 = (() => {
@@ -139,7 +140,7 @@ const G3 = (() => {
   }
   /* live race numbers from the phones */
   function live(pid, v){ const l = document.querySelector(`.lane[data-l="${pid}"]`); if(!l) return; l.dataset.v = v; const all = [...document.querySelectorAll('.lane')], base = S.rush && S.rush.mini === 'tap' ? 45 : 12, top = Math.max(base, ...all.map(e => +e.dataset.v || 0)); all.forEach(e => e.style.setProperty('--p', ((+e.dataset.v || 0) / top).toFixed(3))); const em = l.querySelector('em'); if(em.textContent !== String(v)){ em.textContent = v; } }
-  function who(ph){ return ph === 'scale_q' ? S.scale.done : ph === 'price_q' ? S.price.done : ph === 'rush_p' ? S.rush.done : ph === 'sketch_d' ? S.sketch.ready : ph === 'sketch_w' ? S.sketch.done.concat(S.sketch.art) : ph === 'sketch_v' ? S.sketch.voted.concat(S.sketch.art) : null; }
+  function who(ph){ return ph === 'scale_q' ? S.scale.done : ph === 'geo_q' ? S.geo.done : ph === 'price_q' ? S.price.done : ph === 'rush_p' ? S.rush.done : ph === 'sketch_d' ? S.sketch.ready : ph === 'sketch_w' ? S.sketch.done.concat(S.sketch.art) : ph === 'sketch_v' ? S.sketch.voted.concat(S.sketch.art) : null; }
 
   /* ================================================================== PHONE */
   const buzz = n => { try{ navigator.vibrate && navigator.vibrate(n); }catch(e){} };
@@ -154,11 +155,12 @@ const G3 = (() => {
   /* a tape measure you flick sideways: the value sits under the pointer */
   function tape(cv, o){
     let v = o.v, vel = 0, drag = null, raf = 0; const g = cv.getContext('2d'), d = Math.min(devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight, D = 330; cv.width = W * d; cv.height = H * d;
-    const draw = () => { g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#ffd23f'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffe27a'; g.fillRect(0, 0, W, H * .16); g.textAlign = 'center';
+    const bare = () => { g.fillStyle = '#ffd23f'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffe27a'; g.fillRect(0, 0, W, H * .16); g.fillStyle = '#16131f'; for(let i = Math.floor((v - W / D) * 40); i <= (v + W / D) * 40; i++){ const x = W / 2 + (v - i / 40) * D; g.fillRect(x - 1, 0, 2, i % 4 ? H * .2 : H * .36); } g.font = '800 14px Rubik, system-ui'; g.textAlign = 'left'; g.fillText('◀ smaller', 14, H * .76); g.textAlign = 'right'; g.fillText('bigger ▶', W - 14, H * .76); };   // no numbers: nothing to read off
+    const draw = () => { g.setTransform(d, 0, 0, d, 0, 0); if(o.plain) return bare(); g.fillStyle = '#ffd23f'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffe27a'; g.fillRect(0, 0, W, H * .16); g.textAlign = 'center';
       const L = v + o.off; for(let e = Math.floor(L - 1.2); e <= L + 1.2; e++) for(let n = 10; n < 100; n += (n < 20 ? 1 : n < 50 ? 2 : 5)){ const x = W / 2 + (e + Math.log10(n / 10) - L) * D; if(x < -40 || x > W + 40) continue; const big = [10, 20, 50].includes(n), half = n % 10 === 0 || n === 15; g.fillStyle = '#16131f'; g.fillRect(x - (big ? 1.7 : 1), 0, big ? 3.4 : 2, big ? H * .42 : half ? H * .32 : H * .2); if(big || n === 30){ g.font = `800 ${n === 30 ? 11 : 14}px Rubik, system-ui`; g.fillText(fmtM(n / 10 * 10 ** e), x, H * .74); } } };
     const set = n => { const b = Math.max(o.lo, Math.min(o.hi, n)); if(b !== n) vel = 0; if(Math.round(b * 30) !== Math.round(v * 30)) buzz(3); v = b; draw(); o.on(v); };
     const spin = () => { if(Math.abs(vel) < .0004 || !cv.isConnected) return; set(v + vel); vel *= .93; raf = requestAnimationFrame(spin); };
-    const hook = el => { el.addEventListener('pointerdown', e => { cancelAnimationFrame(raf); vel = 0; drag = { x:e.clientX }; el.setPointerCapture(e.pointerId); }); el.addEventListener('pointermove', e => { if(!drag) return; const dx = (el === cv ? drag.x - e.clientX : (e.clientX - drag.x) * .8) / D; drag.x = e.clientX; vel = dx * .8 + vel * .2; set(v + dx); }); ['pointerup', 'pointercancel'].forEach(t => el.addEventListener(t, () => { drag = null; spin(); })); };
+    const hook = el => { el.addEventListener('pointerdown', e => { cancelAnimationFrame(raf); vel = 0; drag = { x:e.clientX }; el.setPointerCapture(e.pointerId); }); el.addEventListener('pointermove', e => { if(!drag) return; const dx = (el === cv ? (o.plain ? e.clientX - drag.x : drag.x - e.clientX) : (e.clientX - drag.x) * .8) / D; drag.x = e.clientX; vel = dx * .8 + vel * .2; set(v + dx); }); ['pointerup', 'pointercancel'].forEach(t => el.addEventListener(t, () => { drag = null; spin(); })); };
     hook(cv); if(o.scene) hook(o.scene); draw(); o.on(v); return { nudge(n){ vel = 0; set(v + n); }, stop(){ vel = 0; cancelAnimationFrame(raf); drag = null; } };
   }
   function phone(pb, x){
@@ -237,5 +239,5 @@ const G3 = (() => {
     }
     if(k === 'crowd'){ pb.innerHTML = `<div class="mg"><p class="qsmall">How many <span class="pemo s">${u.cfg.e}</span> on the TV?</p><div class="kdisp"></div><div class="keypad"></div><button class="btn big lock" id="go">Lock it in</button></div>`; keypad(pb, { val:x.mem.cv || '', unit:'I SAW', max:3, onchange:v => { x.mem.cv = v; $('#go').disabled = !+v; } }); $('#go').onclick = () => { send(+x.mem.cv); pb.innerHTML = x.look(x.mem.cv, 'Look at the TV'); }; }
   }
-  return { tv, phone, live, who, replay, paint, easel, MINI, rushVal, val };
+  return { tv, phone, tape, live, who, replay, paint, easel, MINI, rushVal, val };
 })();

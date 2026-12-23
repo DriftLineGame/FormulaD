@@ -6,6 +6,7 @@ import prompts5 as P5
 
 SHAPES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shapes.json"), encoding="utf-8"))
 SH = [{k: x[k] for k in ("id", "name", "cat", "axis", "dim", "m", "w", "h")} for x in SHAPES]
+CO = [{k: x[k] for k in ("id", "name", "the", "note", "easy", "a", "m", "w", "h")} for x in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "countries.json"), encoding="utf-8"))]
 DRAWINGS = {}          # (room, pid) -> json text
 
 # ---------------------------------------------------------------- Reaction Rush mini-games: seconds, lower is better?, highest believable value
@@ -64,6 +65,56 @@ class Games3:
         self.set_phase("scale_r", 12 + min(len(pts), 12) * .5)
 
     def after_scale_r(self):
+        self.next_round()
+
+    # ================================================================ Scale It 2.0: every country, true size, no clues
+    def geo_round(self):
+        g, used = self.g, self.used["geo"]
+        g["kind"] = kind = g["kinds"][g["round"] - 1]
+        easy = g["round"] <= 2 or kind in ("double", "blitz")          # famous shapes to open, for the fast round and for the finish; anything in between
+        left = [c for c in CO if c["id"] not in used and (c["easy"] or not easy)]
+        if not left:
+            used -= {c["id"] for c in CO if c["easy"] or not easy}
+            left = [c for c in CO if c["id"] not in used]
+        def fits(t, r):
+            a, b = abs(math.log10(t["m"] / r["m"])), abs(math.log10(max(t["w"], t["h"]) / max(r["w"], r["h"])))
+            return t is not r and .1 <= a <= .72 and b <= .8
+        for _ in range(60):
+            t = random.choice(left)
+            refs = [c for c in CO if fits(t, c)]
+            pool = [c for c in refs if c["easy"]] or refs              # measure against a country people know, if one is anywhere near the size
+            fresh = [c for c in pool if c["id"] not in used] or pool
+            if fresh:
+                break
+        r = random.choice(fresh)
+        used.update((t["id"], r["id"]))
+        lr = math.log10(t["m"] / r["m"])
+        c = lr + random.uniform(-.45, .45)                             # where the slider sits says nothing about the answer
+        lo, hi = c - 1, c + 1
+        g.update(tgt=t, ref=r, ratio=t["m"] / r["m"], lo=lo, hi=hi, start=random.uniform(lo + .15, hi - .15), guesses={}, pts=None)
+        self.set_phase("geo_q", 20 if kind == "blitz" else 40)
+
+    def geo_inputs_done(self):
+        return self.phase == "geo_q" and all(p in self.g["guesses"] for p in self.humans())
+
+    def after_geo_q(self):
+        g = self.g
+        lr = math.log10(g["ratio"])
+        for pid in self.active():
+            if self.players[pid]["bot"] and pid not in g["guesses"]:
+                g["guesses"][pid] = 10 ** max(g["lo"], min(g["hi"], lr + random.gauss(0, .14)))
+        mult = 2 if g["kind"] == "double" else 1
+        pts = {}
+        for pid, v in g["guesses"].items():
+            e = abs(math.log10(v) - lr)
+            pts[pid] = (200 if e <= .04 else 120 if e <= .09 else 60 if e <= .18 else 25 if e <= .3 else 0) * mult
+            if e <= .04:
+                self.stat(pid, "geos")
+            self.award(pid, pts[pid])
+        g["pts"] = pts
+        self.set_phase("geo_r", 14 + min(len(pts), 12) * .5)
+
+    def after_geo_r(self):
         self.next_round()
 
     # ================================================================ Price Check
@@ -383,6 +434,12 @@ class Games3:
             if ph == "scale_r":
                 sc.update(tgt=t, ratio=g["ratio"], m=t["m"], guesses=g["guesses"], pts=g["pts"])
             st["scale"] = sc
+        if self.game == "geo" and ph.startswith("geo_"):
+            t, r = g["tgt"], g["ref"]
+            x = dict(tgt={k: t[k] for k in ("id", "name", "the", "note")}, ref={k: r[k] for k in ("id", "name", "the", "note")}, lo=g["lo"], hi=g["hi"], start=g["start"], kind=g["kind"], done=sorted(g["guesses"]))
+            if ph == "geo_r":
+                x.update(ratio=g["ratio"], ta=t["a"], ra=r["a"], guesses=g["guesses"], pts=g["pts"])
+            st["geo"] = x
         if self.game == "price" and ph.startswith("price_"):
             pr = dict(items=[dict(e=i[0], name=i[1], detail=i[2]) for i in g["items"]], kind=g["kind"], done=sorted(g["guesses"]))
             if ph == "price_r":
@@ -417,7 +474,7 @@ class Games3:
 
     def private3(self, pid, you):
         g, ph = self.g, self.phase
-        if ph in ("scale_q", "price_q"):
+        if ph in ("scale_q", "geo_q", "price_q"):
             you["guess"] = g["guesses"].get(pid)
         if ph == "hilo_q":
             you["pick"] = g["picks"].get(pid)
@@ -442,6 +499,9 @@ class Games3:
         num = m.get("v") if isinstance(m.get("v"), (int, float)) and not isinstance(m.get("v"), bool) and math.isfinite(m.get("v")) else None
         if ph == "scale_q" and t == "scale" and num and num > 0:
             g["guesses"][pid] = max(1, min(99999, round(num))) if g["kind"] == "many" else 10 ** max(g["lo"], min(g["hi"], math.log10(num)))
+            return True
+        if ph == "geo_q" and t == "geo" and num and num > 0:
+            g["guesses"][pid] = 10 ** max(g["lo"], min(g["hi"], math.log10(num)))
             return True
         if ph == "price_q" and t == "price" and num is not None and 0 <= num <= 10_000_000:
             g["guesses"][pid] = round(num, 2)

@@ -11,15 +11,15 @@ import games4 as G4
 import voice as VC
 import profiles as PROF
 
-VERSION = "4.2"
+VERSION = "4.3"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,14}$")
 AVATARS = ["🦊", "🐸", "🐼", "🦁", "🐙", "🦄", "🐵", "🐧", "🐯", "🐻", "🐨", "🦖", "🐷", "🐔", "🦉", "🐢", "👽", "🤖", "👻", "🎃", "🤠", "🧙", "🦸", "🧛"]
 COLORS = ["#ff4b3e", "#2468ff", "#19c37d", "#ffb800", "#00b8ff", "#ff7a1a", "#ff5fa2", "#12b5a3", "#8bd400", "#3b4252", "#c4562a", "#e8364f"]
-GAME_IDS = ("wave", "hot", "scale", "price", "hilo", "rush", "sketch", "fib", "mlt", "quip", "imp") + G4.GAMES4
-INPUT_PHASES = {"wave_clue", "wave_guess", "hot_q", "scale_q", "price_q", "hilo_q", "sketch_d", "sketch_w", "sketch_v", "fib_w", "fib_v", "mlt_q", "quip_w", "quip_v", "quip_fw", "quip_fv",
+GAME_IDS = ("wave", "hot", "scale", "geo", "price", "hilo", "rush", "sketch", "fib", "mlt", "quip", "imp") + G4.GAMES4
+INPUT_PHASES = {"wave_clue", "wave_guess", "hot_q", "scale_q", "geo_q", "price_q", "hilo_q", "sketch_d", "sketch_w", "sketch_v", "fib_w", "fib_v", "mlt_q", "quip_w", "quip_v", "quip_fw", "quip_fv",
                 "imp_talk", "imp_write", "imp_vote", "imp_guess", "vote"} | G4.INPUTS4
 PACE = {"relaxed": 1.4, "normal": 1.0, "fast": .7}
 LENGTH = {"short": .6, "normal": 1.0, "long": 1.5}
@@ -73,7 +73,7 @@ class Room(G3.Games3, G4.Games4):
         self.g = {}                # game state
         self.deadline = None
         self.wait_from = None      # when every input is in, move on a moment later
-        self.used = {"mlt": set(), "quip": set(), "final": set(), "imp": set(), "wave": set(), "fib": set(), "hot": set(), "scale": set(), "price": set(), "hilo": set(), "rush": set(), "sketch": set()}
+        self.used = {"mlt": set(), "quip": set(), "final": set(), "imp": set(), "wave": set(), "fib": set(), "hot": set(), "scale": set(), "geo": set(), "price": set(), "hilo": set(), "rush": set(), "sketch": set()}
         self.cfg = dict(pace="normal", len="normal")
         self.paused = None         # seconds that were left when the host paused
         self.banned = set()        # phones the host blocked
@@ -174,6 +174,9 @@ class Room(G3.Games3, G4.Games4):
             self.g["rounds"] = 6
             sp = "many" if game == "scale" else "cart"
             self.g["kinds"] = ["normal", "normal", sp, "normal", sp, "double"]
+        elif game == "geo":
+            self.g["rounds"] = 6
+            self.g["kinds"] = ["normal", "normal", "blitz", "normal", "normal", "double"]
         elif game == "hilo":
             self.g["rounds"] = 12
         elif game == "rush":
@@ -278,7 +281,7 @@ class Room(G3.Games3, G4.Games4):
                 ("truths", "Truth Seeker", "🔍", "truths found"), ("quipvotes", "Comedian", "🎤", "votes for answers"), ("caught", "Detective", "🕵️", "imposters caught"),
                 ("escaped", "Smooth Criminal", "🦹", "escapes as imposter"), ("mltpick", "Everybody's Pick", "👉", "times the crowd picked them"),
                 ("sweeps", "Clean Sweeper", "🧹", "clean sweeps"), ("spicy", "Hot Head", "🌶️", "spiciest takes"),
-                ("scales", "Eagle Eye", "📏", "spot-on scale guesses"), ("prices", "Bargain Hunter", "🏷️", "spot-on prices"),
+                ("scales", "Eagle Eye", "📏", "spot-on scale guesses"), ("geos", "World Traveller", "🌍", "countries sized perfectly"), ("prices", "Bargain Hunter", "🏷️", "spot-on prices"),
                 ("rushwins", "Lightning Hands", "⚡", "mini-game wins"), ("artist", "Picasso", "🎨", "drawings guessed right"), ("laststand", "Last One Standing", "🏔️", "survivor wins"),
                 ("debates", "Silver Tongue", "🗣️", "debates won"), ("sorted", "Sorting Machine", "🗂️", "words sorted"), ("champs", "Fashion Icon", "👕", "champion shirts")]
         out = []
@@ -764,7 +767,7 @@ class Room(G3.Games3, G4.Games4):
             return self.fib_inputs_done()
         if self.game == "hot":
             return self.hot_inputs_done()
-        if self.game in ("scale", "price", "hilo", "rush", "sketch") + G4.GAMES4:
+        if self.game in ("scale", "geo", "price", "hilo", "rush", "sketch") + G4.GAMES4:
             return getattr(self, f"{self.game}_inputs_done")()
         return False
 
@@ -901,7 +904,7 @@ class Room(G3.Games3, G4.Games4):
             you["o"] = g["ops"].get(pid)
             you["g"] = g["gs"].get(pid)
             you["target"] = pid == g["target"]
-        if self.game in ("scale", "price", "hilo", "rush", "sketch"):
+        if self.game in ("scale", "geo", "price", "hilo", "rush", "sketch"):
             self.private3(pid, you)
         if self.game in G4.GAMES4:
             self.private4(pid, you)
@@ -1256,7 +1259,7 @@ async def handle(ws, me, m, ip):
     elif ph == "wave_guess" and t == "dial" and pid != g["psychic"] and isinstance(m.get("v"), (int, float)):
         g["guesses"][pid] = max(0, min(100, round(float(m["v"]), 1)))
         changed = True
-    elif room.game in ("scale", "price", "hilo", "rush", "sketch"):
+    elif room.game in ("scale", "geo", "price", "hilo", "rush", "sketch"):
         r = room.input3(pid, t, m, clean_text)
         if isinstance(r, str) and r not in ("quiet", "live"):
             return await send(ws, t="error", msg=r)

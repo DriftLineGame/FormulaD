@@ -124,3 +124,15 @@ body.tv .codechip.sticker, body.tv .codechip{ background:var(--deep) !important;
 .vs.rev .ans.win, .acard.win{ background:linear-gradient(180deg, #ffe885, #ffcb2e) !important; } .vs.rev .ans:not(.win){ opacity:1; filter:grayscale(.5) brightness(.76); } .plist2 .wrow.over{ background:linear-gradient(180deg, #fff, #ffdcd6) !important; } .plist2 .wrow.best{ background:linear-gradient(180deg, #fff, #c4fadb) !important; }
 body.phone .vlist button.sel, body.phone .words4 button.sel, body.phone .quick4 button:active{ background:linear-gradient(180deg, #ffe885, #ffcb2e) !important; } .bub, body.phone .an4.fk{ filter:none; }
 .lcap{ gap:1vw; } .lcap .slb:first-child{ flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; } .lcap .slb + .slb, .lcap .truth{ flex:none; }
+
+/* ---------------------------------------------------------------- Scale It 2.0 */
+.land path{ stroke:#ffc21a; stroke-width:1.6px; vector-effect:non-scaling-stroke; stroke-linejoin:round; } .c1.land path{ fill:#1d1440; stroke:#1d1440; } .c2.land path{ fill:#ff5a3c; stroke:#ff5a3c; }
+.gnote{ font-weight:700; font-size:.95vw; opacity:.65; margin-top:-.4vw; } .geoq .sbox{ width:23vw; height:30vh; } .geoq .myst2 em{ color:#fff; font-size:5vw; text-shadow:0 .2vw .8vw rgba(14,5,46,.55); }
+.geosc{ position:relative; } .geosc .gl{ position:absolute; left:0; top:0; transform:translate(var(--x), var(--y)); transition:transform 1s cubic-bezier(.5,0,.2,1); } .geosc .tgt svg{ transform:scale(.02); transform-origin:50% 100%; opacity:0; transition:transform 1s cubic-bezier(.3,1.5,.5,1), opacity .2s; } .geosc.on .tgt svg{ transform:none; opacity:1; } .geosc.stack .gl{ transform:translate(var(--mx), var(--my)); } .geosc.stack .gl[style*="z-index:2"] svg{ opacity:.9; }
+.geor .slb i, .gkey i{ display:inline-block; width:.75em; height:.75em; border-radius:.22em; margin-right:.4em; background:#1d1440; } .geor .k2 i, .gkey .k2 i{ background:#ff5a3c; }
+.gfact{ margin:0; min-height:1.3em; color:#fff; font-weight:800; font-size:1.7vw; opacity:0; transform:translateY(.6vw); transition:all .4s; text-shadow:0 .16vw .5vw rgba(14,5,46,.55); } .gfact.on{ opacity:1; transform:none; } .gfact b{ color:#ffe168; } .gsrc{ color:#fff; opacity:.75; font-weight:600; font-size:.85vw; margin-top:-.2vw; }
+body.phone .geop{ background:#fff; background-image:none; } body.phone .geop #pin{ bottom:46px; } .gkey{ position:absolute; left:10px; right:10px; bottom:10px; display:flex; justify-content:center; gap:16px; font-weight:800; font-size:14px; color:#1d1440; pointer-events:none; flex-wrap:wrap; row-gap:0; }
+.rd.geo > div{ background:none; color:#fff; font-weight:700; font-size:14px; line-height:1.3; text-shadow:0 2px 6px rgba(14,5,46,.5); }
+.ruler.geo{ margin-top:1.5vw !important; } .stage:has(.ruler.geo){ gap:.7vw; padding-bottom:3vw; } .ruler.geo .rulb span:not(.lg){ opacity:.7; }
+.geor .slb em, .gkey em{ font-style:normal; font-weight:700; opacity:.6; font-size:.82em; } .geor .slb{ font-size:1.2vw; } .geor + .wside .wrow b{ white-space:nowrap; }
+.geor + .wside .wrow > *{ white-space:nowrap; } .geor + .wside .wrow small{ font-size:.9em; }

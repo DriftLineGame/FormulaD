@@ -6,7 +6,7 @@ Object.assign(GAMES, {
   so:{ name:'Sort It Out', color:'#d9822b', bg:'#2c7a62', blurb:'Two teams, two stone giants, and way too many words.', rules:['Words fly to your phone. Drop each one in the right category.', 'Not your category? Pass it to the teammate who has it. Talk to each other!', 'BOMB? Throw it at the other team before it blows. Every correct word builds your giant.'] },
   ms:{ name:'Merch Madness', color:'#e0356f', bg:'#5a1840', blurb:'Draw it, write it, wear it. Then the shirts fight.', rules:['Draw something wild, then write two loud slogans.', 'Mix other people\'s drawings and slogans into the ultimate shirt.', 'Shirts battle in the arena. Vote for your favourite, and mash like crazy in the final!'] } });
 /* one flat colour per game: everything else on the screen is white, ink or yellow */
-const FLAT = { wave:'#2e9bff', hot:'#f9473d', scale:'#12b374', price:'#4353ff', hilo:'#0fa896', rush:'#f0326a', sketch:'#ff7547', fib:'#0e9fc4', mlt:'#f865ac', quip:'#ff8a1f', imp:'#3b3f8f', lm:'#7a4dff', an:'#cf4f1f', pl:'#8a45e6', so:'#2fa35f', ms:'#d9337e' }; Object.entries(FLAT).forEach(([k, c]) => { GAMES[k].color = GAMES[k].bg = c; });
+const FLAT = { wave:'#2e9bff', hot:'#f9473d', scale:'#12b374', geo:'#5f9e14', price:'#4353ff', hilo:'#0fa896', rush:'#f0326a', sketch:'#ff7547', fib:'#0e9fc4', mlt:'#f865ac', quip:'#ff8a1f', imp:'#3b3f8f', lm:'#7a4dff', an:'#cf4f1f', pl:'#8a45e6', so:'#2fa35f', ms:'#d9337e' }; Object.entries(FLAT).forEach(([k, c]) => { GAMES[k].color = GAMES[k].bg = c; });
 const G4 = (() => {
   const $ = s => document.querySelector(s), HOW = { hand:['✋', 'HANDS', 'Raise your hand… or don\'t', 'HANDS UP, OR DOWN!'], point:['👉', 'POINTING', 'Point at somebody', 'POINT AT SOMEONE!'], count:['🔢', 'FINGERS', 'Hold up 0 to 10 fingers', 'FINGERS UP!'], face:['😱', 'FACES', 'Make a face', 'MAKE THE FACE!'] }, SAY = { hand:'Raise your hand if ', point:'Point at the person who ', count:'Hold up fingers for ', face:'Make the face you\'d make when ' };
   const live = p => !p.late && !p.gone, ppl = () => S.players.filter(live), nm = pid => esc((P(pid) || {}).name || '?'), end = () => S.deadline - (Date.now() + clockOff), svg = d => `<svg viewBox="0 0 40 40">${d}</svg>`;
@@ -158,7 +158,7 @@ const G4 = (() => {
   }
   function vote(pb, title, list, sel, tap, pre = ''){ pb.innerHTML = `${pre}<p class="qsmall">${title}</p><div class="vlist">${list.map(p => `<button data-v="${p.pid}" class="${sel === p.pid ? 'sel' : ''}" style="--c:${p.color}">${av(p)}<b>${esc(p.name)}${p.pid === me ? ' (you)' : ''}</b></button>`).join('')}</div>`; pb.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { Net.send({ t:'vote', pid:b.dataset.v }); tap(); }); return true; }
   const FAST4 = ['lmside', 'lmtally', 'lmshout', 'mash', 'sot', 'soq'];
-  return { tv, phone, who, msg, FAST:FAST4, KEYS:['lm', 'an', 'pl', 'so', 'ms'], HOW, SAY };
+  return { tv, phone, who, msg, FAST:FAST4, KEYS:['geo', 'lm', 'an', 'pl', 'so', 'ms'], HOW, SAY };
 })();
 
 /* ================================================================== THE HOST: an AI voice that runs the show (TV only)
@@ -166,7 +166,7 @@ const G4 = (() => {
 const Host = (() => {
   let have = null, L = null, q = [], cur = null, vol = +(store.get('hostvol') ?? .9), last = '', used = {}, cool = 0, names = [];
   const key = s => { let h = 2166136261; const b = new TextEncoder().encode(s); for(const c of b) h = Math.imul(h ^ c, 16777619) >>> 0; return h.toString(16).padStart(8, '0') + (b.length & 0xfff).toString(16).padStart(3, '0'); };
-  async function load(){ try{ const [a, b] = await Promise.all([fetch('voice/have.json?v=4.2').then(r => r.json()), fetch('voice/lines.json?v=4.2').then(r => r.json())]); have = new Set(a); L = b; }catch(e){ have = new Set(); L = {}; } }
+  async function load(){ try{ const [a, b] = await Promise.all([fetch('voice/have.json?v=4.3').then(r => r.json()), fetch('voice/lines.json?v=4.3').then(r => r.json())]); have = new Set(a); L = b; }catch(e){ have = new Set(); L = {}; } }
   const url = t => have.has(key(t)) ? 'voice/' + key(t) + '.ogg' : S && S.voice && store.get('host') ? `${Server.base}/say?room=${S.code}&k=${store.get('host').key}&t=${encodeURIComponent(t)}` : null;
   /* say('key') plays a random recorded line; say('any text') reads it. fresh:1 = drop it if it would come late */
   function say(k, o = {}){
@@ -183,7 +183,7 @@ const Host = (() => {
     if(ph === 'scores'){ s('scores', 600); const w = (S.winners || []).map(p => (P(p) || {}).name).filter(Boolean); if(w.length) s(`${w.join(' and ')} ${w.length > 1 ? 'win' : 'wins'} the game!`, 3200); return; }
     const A = { mlt_q:() => S.mlt.q, hot_q:() => S.hot.take, fib_w:() => S.fib.fact, quip_v:() => S.quip.prompt, quip_fw:() => S.quip.final }[ph]; if(A){ if(dbl && ['mlt_q', 'hot_q', 'fib_w'].includes(ph)) s('double', 300); s(A(), dbl ? 900 : 500); if(ph === 'quip_v'){ s(S.quip.left, 1200); s(S.quip.right, 1400); } return; }
     if(ph === 'lm_i'){ s(S.lm.op.text, 700); s(`${(P(S.lm.A) || {}).name} says yes. ${(P(S.lm.B) || {}).name} says no way.`, 1200); return; } if(ph === 'an_talk'){ s('an_talk', 300); return s(G4.SAY[S.an.kind] + S.an.inst + '.', 900); } if(ph === 'pl_w') return s(S.pl.q, 600); if(ph === 'an_r'){ const r = S.an.res, d = 1600 + Object.keys(r.votes).length * 330; return s(!r.over ? 'an_away' : r.caught ? 'an_caught' : 'an_escape', d); }
-    if(ph === 'ms_br') return s('ms_ko', 900); if(ph === 'price_q' || ph === 'scale_q' || ph === 'hilo_q'){ if(dbl) s('double', 400); return; } if(/^(price|scale)_r$/.test(ph)){ const hit = S.players.some(p => (S.game === 'price' ? S.price.res.pts : S.scale.pts)[p.pid] >= 200); return s(hit ? 'wow' : Math.random() < .5 ? 'bad' : 'reveal', hit ? 5200 : 6000); }
+    if(ph === 'ms_br') return s('ms_ko', 900); if(ph === 'price_q' || ph === 'geo_q' || ph === 'scale_q' || ph === 'hilo_q'){ if(dbl) s('double', 400); if(ph === 'geo_q') s(`How big is ${S.geo.tgt.the ? 'the ' : ''}${S.geo.tgt.name}?`, dbl ? 900 : 500); return; } if(/^(price|scale|geo)_r$/.test(ph)){ const hit = S.players.some(p => (S.game === 'price' ? S.price.res.pts : S[S.game].pts)[p.pid] >= 200); return s(hit ? 'wow' : Math.random() < .5 ? 'bad' : 'reveal', hit ? 5200 : 6000); }
     const F = { quip_w:'write', quip_fv:'pickv', fib_v:'truth', fib_r:'reveal', sketch_d:'draw', sketch_w:'lie', sketch_v:'truth', wave_clue:'clue', wave_guess:'spin', imp_show:'impgo', imp_vote:'pickv', lm_w:'lm_write', lm_e:'lm_edit', lm_d:'lm_go', lm_r:'lm_end', an_show:'an_look', an_go:'an_count', an_vote:'an_vote', pl_look:'pl_look', pl_v:'pl_vote', pl_r:'pl_rev', so_p:'so_go', so_r:'so_end', ms_d:'ms_draw', ms_s:'ms_slog', ms_c:'ms_make', ms_b:'ms_fight', ms_f:'ms_final', ms_fr:'ms_win' }[ph]; if(F) s(F, ph === 'an_go' ? 0 : 450); if(ph === 'an_go') s('an_hold', 5200); if(ph === 'so_i' && S.round > 1) s('so_fast', 500);
   }
   /* time warnings and hellos */

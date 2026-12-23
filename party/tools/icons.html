@@ -1,5 +1,5 @@
 <body style="margin:0;background:transparent"><canvas id="c" width="320" height="320"></canvas><script type="module">
-import { T, PROPS, gloss } from '/party/props3d.js?v=4.2'; import { Kit } from '/party/showcase.js?v=4.2'; gloss(true);
+import { T, PROPS, gloss } from '/party/props3d.js?v=4.3'; import { Kit } from '/party/showcase.js?v=4.3'; gloss(true);
 const r = new T.WebGLRenderer({ canvas:c, alpha:true, antialias:true, preserveDrawingBuffer:true }); r.setSize(320, 320, false); r.setClearColor(0, 0); r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.12; const env = Kit.envMap(r), lights = s => { s.environment = env; s.environmentIntensity = .85; const k = new T.DirectionalLight(0xfff4e6, 2.4); k.position.set(-4, 7, 8); s.add(k); };
 window.names = Object.keys(PROPS);
 window.shot = n => { const s = new T.Scene(), cam = new T.PerspectiveCamera(28, 1, .1, 50); lights(s); const o = PROPS[n](), h = new T.Group(); h.add(o); h.rotation.set(.18, -.42, 0); s.add(h);
