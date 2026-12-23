@@ -62,25 +62,36 @@ const Server = { base:null, async find(){
   if(!this.base && local) this.base = 'http://localhost:8768';
   return this.base;
 } };
+/* Every answer is numbered and repeated until the server confirms it, so a tap can never get lost on bad wifi. */
 const Net = (() => {
-  let ws = null, ready = false, retry = 0, lastMsg = 0, queue = [];
+  let ws = null, ready = false, retry = 0, lastMsg = 0, queue = [], seq = Date.now() % 1e9, opening = false, inRoom = false; const pend = new Map(), LIVE = ['react', 'dialmove', 'hotmove', 'rl'], FREE = ['profile', 'rename', 'photo', 'photo_clear'];
   async function open(){
-    if(ws && ws.readyState <= 1) return;
-    const base = await Server.find(); if(!base){ setTimeout(open, 4000); return; }
-    const sock = new WebSocket(base.replace(/^http/, 'ws') + '/ws'); ws = sock;
-    sock.onopen = () => { if(ws !== sock) return; ready = true; retry = 0; lastMsg = Date.now(); identify(); queue.splice(0).forEach(send); };
-    sock.onmessage = e => { if(ws !== sock) return; lastMsg = Date.now(); let m; try{ m = JSON.parse(e.data); }catch(x){ return; } if(m.t !== 'pong') onMessage(m); };
-    sock.onclose = () => { if(ws !== sock) return; ready = false; setTimeout(open, Math.min(6000, 800 * ++retry)); };
+    if(opening || ws && ws.readyState <= 1) return; opening = true; let base = ''; try{ base = await Server.find(); }catch(e){} opening = false; if(!base){ setTimeout(open, 4000); return; }
+    const sock = new WebSocket(base.replace(/^http/, 'ws') + '/ws'); ws = sock; const slow = setTimeout(() => { if(sock.readyState === 0){ sock.onclose = null; try{ sock.close(); }catch(e){} if(ws === sock){ ws = null; open(); } } }, 7000);
+    sock.onopen = () => { clearTimeout(slow); if(ws !== sock) return; ready = true; inRoom = false; retry = 0; lastMsg = Date.now(); identify(); if(role === 'phone' && me){ const again = () => { if(ws === sock && !inRoom && sock.readyState === 1){ identify(); setTimeout(again, 1000); } }; setTimeout(again, 1000); } queue.splice(0).forEach(send); chip(); };
+    sock.onmessage = e => { if(ws !== sock) return; lastMsg = Date.now(); let m; try{ m = JSON.parse(e.data); }catch(x){ return; } if(m.t === 'ack'){ pend.delete(m.mid); chip(); return; } if(m.t === 'joined'){ inRoom = true; setTimeout(flush, 0); } if(m.t !== 'pong') onMessage(m); };
+    sock.onclose = () => { clearTimeout(slow); if(ws !== sock) return; ready = false; chip(); setTimeout(open, Math.min(4000, 500 * ++retry)); };
   }
-  function send(m){ if(ready && ws && ws.readyState === 1){ if(code && !m.code) m.code = code; ws.send(JSON.stringify(m)); } else queue.push(m); }
+  const raw = m => { try{ ws.send(JSON.stringify(m)); }catch(e){} };
+  function send(m){
+    if(code && !m.code) m.code = code;
+    if(role === 'phone' && me && S && S.ack && m.t !== 'join' && !LIVE.includes(m.t)){ m.mid = ++seq; if(!FREE.includes(m.t)) m.ep = S.ep; if(m.t === 'draw') pend.forEach((p, k) => { if(p.m.t === 'draw') pend.delete(k); }); pend.set(m.mid, { m, at:Date.now(), first:Date.now() }); if(ready) raw(m); setTimeout(chip, 350); return; }
+    if(ready && ws && ws.readyState === 1) raw(m); else if(!LIVE.includes(m.t)) queue.push(m);
+  }
+  function flush(){ pend.forEach(p => { p.at = Date.now(); if(ready) raw(p.m); }); }
+  function restart(){ const o = ws; ws = null; ready = false; try{ if(o){ o.onclose = null; o.close(); } }catch(e){} chip(); open(); }
+  setInterval(() => { if(!pend.size) return; const now = Date.now(); let old = 0; pend.forEach((p, k) => { if(p.m.ep != null && S && p.m.ep !== S.ep){ pend.delete(k); return; } old = Math.max(old, now - p.first); if(ready && now - p.at > 900){ p.at = now; raw(p.m); } }); if(old > 4200 && ready){ pend.forEach(p => p.first = now); restart(); } chip(); }, 300);
+  /* the little status pill on the phone: only shows when something is actually slow */
+  function chip(){ const e = $('#netc'); if(!e) return; let slow = false; pend.forEach(p => { if(Date.now() - p.first > 320) slow = true; }); const t = !ready ? 'Reconnecting…' : slow ? 'Sending…' : ''; if(e.textContent !== t) e.textContent = t; e.classList.toggle('on', !!t); }
   function identify(){
     if(role === 'tv'){ const h = store.get('host'); if(h && h.code) { code = h.code; ws.send(JSON.stringify({ t:'host', code:h.code, key:h.key })); } else ws.send(JSON.stringify({ t:'create' })); }
     else if(role === 'phone'){ const s = store.get('seat'); if(s && s.code === code) ws.send(JSON.stringify({ t:'rejoin', code:s.code, pid:s.pid, key:s.key })); }
   }
-  function revive(){ if(role !== 'tv' && role !== 'phone') return; if(!ws || ws.readyState > 1 || (ready && Date.now() - lastMsg > 20000)){ const o = ws; ws = null; ready = false; try{ o && (o.onclose = null, o.close()); }catch(e){} open(); } }
-  setInterval(() => { if(ready) try{ ws.send('{"t":"ping"}'); }catch(e){} revive(); }, 8000);
-  document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(revive, 1200); });
-  return { open, send };
+  function revive(){ if(role !== 'tv' && role !== 'phone' || opening) return; if(!ws || ws.readyState > 1 || (ready && Date.now() - lastMsg > 11000)) restart(); }
+  setInterval(() => { if(document.hidden && role === 'phone') return; if(ready) raw({ t:'ping' }); revive(); }, 4000);
+  const back = () => { if(document.hidden) return; if(ready){ const t = Date.now(); raw({ t:'ping' }); setTimeout(() => { if(lastMsg < t) restart(); }, 1800); } else revive(); };       // phone unlocked: check the line right away
+  document.addEventListener('visibilitychange', back); addEventListener('online', back); addEventListener('pageshow', back);
+  return { open, send, get pending(){ return pend.size; }, _drop(){ restart(); } };
 })();
 
 function onMessage(m){
@@ -95,6 +106,7 @@ function onMessage(m){
   }
   else if(m.t === 'kicked'){ store.del('seat'); me = null; S = null; Phone.kicked(m.block); }
   else if(m.t === 'live' && role === 'tv') G3.live(m.pid, m.v);
+  else if(m.t === 'dlive' && role === 'tv'){ const o = S && S[m.k]; if(o && o.live){ o.live[m.pid] = m.v; render(); } }
   else if(m.t === 'react' && role === 'tv') TV.react(m);
 }
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, 3200); }
@@ -639,7 +651,7 @@ const Phone = (() => {
   function kicked(block){ gone = !!block; sent = false; shown = ''; render(); }
   function shell(root, p){
     if($('#pb') && root.dataset.me === me) return; root.dataset.me = me;
-    root.innerHTML = `<div class="bgfx">${shapes(7)}</div><header class="ptop"><span id="hav"></span><div class="hn"><b id="hname"></b><small id="hrank"></small></div><div class="hs"><b id="hscore">0</b><small>POINTS</small></div></header><div class="tbar" id="tbar"><i></i></div><main class="pbody" id="pb"></main><footer class="rbar" id="rbar"></footer><div id="ppause" hidden><b>PAUSED</b><span>Back in a moment…</span></div>`;
+    root.innerHTML = `<div class="bgfx">${shapes(7)}</div><header class="ptop"><span id="hav"></span><div class="hn"><b id="hname"></b><small id="hrank"></small></div><div class="hs"><b id="hscore">0</b><small>POINTS</small></div></header><div class="tbar" id="tbar"><i></i></div><main class="pbody" id="pb"></main><div class="netc" id="netc" role="status"></div><footer class="rbar" id="rbar"></footer><div id="ppause" hidden><b>PAUSED</b><span>Back in a moment…</span></div>`;
     $('#rbar').innerHTML = (S.reactions || []).map(e => `<button data-r="${e}" aria-label="React">${Chars.sticker(e)}</button>`).join('');
     $('#rbar').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { Net.send({ t:'react', e:b.dataset.r }); b.classList.remove('fly'); void b.offsetWidth; b.classList.add('fly'); buzz(12); });
   }
@@ -664,7 +676,7 @@ const Phone = (() => {
     const pb = $('#pb'), y2 = Object.assign({}, y, { prof:ph === 'lobby' || ph === 'menu' ? y.prof : 0, rp:0, xp:0 }), key = mk + '|' + (S.quip ? S.quip.idx : '') + '|' + JSON.stringify(y2) + '|' + (ph === 'lobby' || ph === 'menu' ? p.photo + JSON.stringify(S.players.map(q => [q.avatar, q.color, q.name])) + S.phase : '');
     if(isRes && !p.late) return result(pb, p); clearTimeout(resT); resKey = '';
     if(key === shown) return;
-    const act = document.activeElement, typing = act && /TEXTAREA|INPUT/.test(act.tagName) && act.type !== 'file' && act.value; if(typing && ph === shown.split(/\d|null|undefined/)[0]) return;     // never wipe what they're typing
+    const act = document.activeElement, typing = act && /TEXTAREA|INPUT/.test(act.tagName) && act.type !== 'file' && act.value; if(typing && (ph === 'lobby' || ph === 'menu') && ph === shown.split(/\d|null|undefined/)[0]) return;     // never wipe a name while they're typing it
     const fresh = shown.split('|')[0] !== mk; shown = key; if(fresh){ pb.classList.remove('in'); void pb.offsetWidth; pb.classList.add('in'); }
     if(p.late && !['lobby', 'menu', 'scores', 'podium', 'intro'].includes(ph)){ pb.innerHTML = look('You joined mid-game', 'You\'ll play from the next game. Watch the TV!'); return; }
     if(G3.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;
@@ -863,9 +875,22 @@ const Phone = (() => {
   const timer = () => '';                                         // the bar under the header shows the time on every screen
   const buzz = n => { try{ navigator.vibrate && navigator.vibrate(n); }catch(e){} };
   function tap(){ buzz(18); const b = document.querySelector('.lock, .btn.big, button.sel'); if(b && b.id !== 'x') FX.at(b, 'ring', '#fffaf0', 12); }
-  function tick(){ const t = $('#tbar'); if(!t || !S) return; const on = S.deadline && !['lobby', 'menu', 'podium'].includes(S.phase); t.classList.toggle('on', !!on); if(!on || S.paused) return; const l = Math.max(0, (S.deadline - Date.now() - clockOff) / 1000), tot = t._tot || (t._tot = Math.max(1, l)); t.firstChild.style.width = Math.min(100, l / tot * 100) + '%'; t.classList.toggle('hot', l < 6 && /_q$|_w$|_v$|_guess$|_vote$|_d$|_clue$|_write$|_p$/.test(S.phase)); }
+  /* time's up: send whatever is on the screen, so a good answer never dies because of the clock */
+  let autoEp = -1;
+  function auto(){
+    if(autoEp === S.ep || S.ep == null) return; autoEp = S.ep; const pb = $('#pb'), y = S.you || {}; if(!pb) return;
+    const f = pb.querySelector('form'); if(f){ const i = f.querySelector('input,textarea'); if(i && i.value.trim() && !y.clue) f.requestSubmit ? f.requestSubmit() : f.onsubmit({ preventDefault(){} }); return; }
+    const b = pb.querySelector('#lock,#go,#h1,#h2'); if(!b || b.disabled || y.guess != null) return; if(/_guess$|^hot_/.test(S.phase) && Phone._dv == null && Phone._gv == null) return; b.click();
+  }
+  function tick(){ const t = $('#tbar'); if(!t || !S) return; if(S.deadline && !S.paused && /_q$|_w$|_fw$|_clue$|_write$|_guess$|_d$/.test(S.phase) && Date.now() + clockOff >= S.deadline - 60) auto(); const on = S.deadline && !['lobby', 'menu', 'podium'].includes(S.phase); t.classList.toggle('on', !!on); if(!on || S.paused) return; const l = Math.max(0, (S.deadline - Date.now() - clockOff) / 1000), tot = t._tot || (t._tot = Math.max(1, l)); t.firstChild.style.width = Math.min(100, l / tot * 100) + '%'; t.classList.toggle('hot', l < 6 && /_q$|_w$|_v$|_guess$|_vote$|_d$|_clue$|_write$|_p$/.test(S.phase)); }
   return { render, tick, joined, kicked, _dv:null, _gv:null };
 })();
 
+/* A tap counts when the finger lifts on the button, even if the keyboard closing nudged the page and the phone swallowed the click. */
+(() => { let d = null, done = null; const btn = e => e.target.closest && e.target.closest('button');
+  document.addEventListener('pointerdown', e => { const b = btn(e); d = b && role === 'phone' ? { b, x:e.clientX, y:e.clientY, id:e.pointerId, t:Date.now() } : null; }, true);
+  document.addEventListener('pointerup', e => { const q = d; d = null; if(!q || e.pointerId !== q.id || Date.now() - q.t > 900 || Math.hypot(e.clientX - q.x, e.clientY - q.y) > 26) return; q.b._ck = 0; setTimeout(() => { if(!q.b._ck && q.b.isConnected && !q.b.disabled){ done = { b:q.b, t:Date.now() }; q.b._syn = 1; q.b.click(); q.b._syn = 0; } }, 110); }, true);
+  document.addEventListener('click', e => { const b = btn(e); if(!b) return; if(done && done.b === b && !b._syn && Date.now() - done.t < 450){ e.preventDefault(); e.stopImmediatePropagation(); done = null; return; } b._ck = 1; }, true);
+})();
 ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive:false }));
 boot();

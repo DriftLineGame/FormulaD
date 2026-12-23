@@ -9,7 +9,7 @@ import math
 import games3 as G3
 import profiles as PROF
 
-VERSION = "3.3"
+VERSION = "3.4"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -82,6 +82,7 @@ class Room(G3.Games3):
         self.night = False         # Party Night: phones vote on the next game automatically
         self.last_winners = []
         self.touched = time.time()
+        self.epoch = 0
 
     # ---------------------------------------------------------------- players
     def add_player(self, name, bot=False, dev=None):
@@ -117,6 +118,7 @@ class Room(G3.Games3):
     # ---------------------------------------------------------------- flow
     def set_phase(self, phase, secs=None):
         self.phase = phase
+        self.epoch += 1                        # answers are tagged with this, so a late one can never land in the next round
         if phase in INPUT_PHASES and secs:
             secs *= PACE[self.cfg["pace"]]
         if phase in INPUT_PHASES or phase in ("rush_i", "intro"):
@@ -767,7 +769,7 @@ class Room(G3.Games3):
 
     def public(self):
         g = self.g
-        st = dict(code=self.code, version=VERSION, phase=self.phase, game=self.game, players=self.pub_players(),
+        st = dict(code=self.code, version=VERSION, ack=1, ep=self.epoch, phase=self.phase, game=self.game, players=self.pub_players(),
                   deadline=int(self.deadline * 1000) if self.deadline else None, now=now_ms(), played=self.played,
                   reactions=REACTIONS, avatars=AVATARS, colors=COLORS, night=self.night, winners=self.last_winners, cfg=self.cfg, paused=self.paused is not None, levelups=self.levelups if self.phase == "scores" else [])
         ph = self.phase
@@ -905,11 +907,54 @@ class Room(G3.Games3):
 
 
 # ------------------------------------------------------------------ websocket
+class Outbox:
+    """One per phone. Sending never waits for a slow phone: small messages queue up, and only the NEWEST full state is kept.
+    A phone that takes nothing for 8 seconds is dropped, so it reconnects by itself (and nobody else ever feels it)."""
+
+    def __init__(self, ws):
+        self.ws, self.q, self.state, self.ev = ws, [], None, asyncio.Event()
+        self.task = asyncio.create_task(self.run())
+
+    def put(self, kw):
+        raw = json.dumps(kw, separators=(",", ":"), ensure_ascii=False)
+        if kw.get("t") == "state":
+            self.state = raw
+        elif len(self.q) < 200:
+            self.q.append(raw)
+        self.ev.set()
+
+    async def run(self):
+        try:
+            while not self.ws.closed:
+                await self.ev.wait()
+                self.ev.clear()
+                while self.q or self.state:
+                    if self.q:
+                        raw = self.q.pop(0)
+                    else:
+                        raw, self.state = self.state, None
+                    await asyncio.wait_for(self.ws.send_str(raw), 8)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            tr = getattr(getattr(self.ws, "_req", None), "transport", None)
+            if tr:
+                tr.abort()
+
+
+OUT = {}
+
+
 async def send(ws, **kw):
-    try:
-        await ws.send_str(json.dumps(kw, separators=(",", ":"), ensure_ascii=False))
-    except Exception:
-        pass
+    o = OUT.get(ws)
+    if o:
+        o.put(kw)
+
+
+async def to_host(room, **kw):
+    for w, info in list(room.socks.items()):
+        if info.get("role") == "host":
+            await send(w, **kw)
 
 
 async def broadcast(room):
@@ -1174,7 +1219,7 @@ async def handle(ws, me, m, ip):
             return
         p["moved"] = time.time()
         g["live"][pid] = max(0, min(100, round(float(m["v"]), 1)))
-        return await broadcast(room)
+        return await to_host(room, t="dlive", k="hot", pid=pid, v=g["live"][pid])      # only the TV needs this
     elif ph == "hot_q" and t == "hot":
         o, gg = m.get("o"), m.get("g")
         if isinstance(o, (int, float)):
@@ -1189,7 +1234,7 @@ async def handle(ws, me, m, ip):
             return
         p["moved"] = time.time()
         g["live"][pid] = max(0, min(100, round(float(m["v"]), 1)))
-        return await broadcast(room)
+        return await to_host(room, t="dlive", k="wave", pid=pid, v=g["live"][pid])
     elif ph == "wave_guess" and t == "dial" and pid != g["psychic"] and isinstance(m.get("v"), (int, float)):
         g["guesses"][pid] = max(0, min(100, round(float(m["v"]), 1)))
         changed = True
@@ -1228,6 +1273,24 @@ async def handle(ws, me, m, ip):
         await broadcast(room)
 
 
+async def take(ws, me, m, ip):
+    """Reliable delivery: phones number every answer and repeat it until they get a receipt. Repeats are recognised and never count twice."""
+    n = m.get("mid")
+    if not isinstance(n, int):
+        return await handle(ws, me, m, ip)
+    room = ROOMS.get(me.get("room"))
+    p = room.players.get(me.get("pid")) if room and me.get("role") == "player" else None
+    if not p:
+        return                                                  # not back in the room yet: the phone will repeat it once it is
+    seen = p.setdefault("seen", [])
+    if n not in seen:
+        seen.append(n)
+        del seen[:-80]
+        if m.get("ep") is None or m["ep"] == room.epoch:
+            await handle(ws, me, m, ip)
+    await send(ws, t="ack", mid=n)
+
+
 async def ws_handler(request):
     origin = request.headers.get("Origin", "")
     if origin and origin not in ALLOWED_ORIGINS:
@@ -1237,6 +1300,7 @@ async def ws_handler(request):
         return web.Response(status=429, text="Slow down")
     ws = web.WebSocketResponse(heartbeat=25, max_msg_size=160 * 1024)
     await ws.prepare(request)
+    OUT[ws] = Outbox(ws)
     me = dict(room=None, role=None, pid=None, hits=[])
     try:
         async for msg in ws:
@@ -1249,10 +1313,13 @@ async def ws_handler(request):
             try:
                 m = json.loads(msg.data)
                 if isinstance(m, dict):
-                    await handle(ws, me, m, ip)
+                    await take(ws, me, m, ip)
             except Exception as e:
                 log(f"!! ws error: {e!r}")
     finally:
+        o = OUT.pop(ws, None)
+        if o:
+            o.task.cancel()
         room = ROOMS.get(me.get("room"))
         if room:
             room.socks.pop(ws, None)
@@ -1308,7 +1375,8 @@ async def ticker():
                     await broadcast(room)
                 if room.paused is not None:
                     continue
-                go = (room.deadline and t >= room.deadline) or (room.wait_from and t - room.wait_from > (0.2 if FAST else 1.2))
+                grace = 1.4 if room.phase in INPUT_PHASES and not FAST else 0          # phones send whatever is on screen at zero: give it time to land
+                go = (room.deadline and t >= room.deadline + grace) or (room.wait_from and t - room.wait_from > (0.2 if FAST else 1.2))
                 if go:
                     room.advance()
                     await broadcast(room)

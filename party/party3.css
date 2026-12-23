@@ -181,3 +181,5 @@ button.mg.full{ border-radius:30px; border:6px solid var(--ink); width:100%; } .
 .crd{ font-size:.8vw; font-weight:700; color:var(--ink); opacity:.6; }
 
 .hsrc{ width:100%; text-align:center; margin:0 0 .4vw; }
+
+.netc{ position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom)); transform:translate(-50%, 30px); opacity:0; transition:.2s; pointer-events:none; z-index:60; background:var(--ink); color:#fff; font-weight:900; font-size:15px; padding:9px 18px; border-radius:14px; } .netc.on{ opacity:1; transform:translate(-50%, 0); } .netc.on::before{ content:''; display:inline-block; width:12px; height:12px; margin-right:9px; vertical-align:-1px; border-radius:50%; border:3px solid rgba(255,255,255,.35); border-top-color:#ffd23f; animation:ncs .8s linear infinite; } @keyframes ncs{ to{ transform:rotate(1turn); } }
