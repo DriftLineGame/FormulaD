@@ -47,6 +47,7 @@ function dragDial(sv, nd, onMove, onEnd){
   sv.addEventListener('pointerup', () => { drag = false; onEnd && onEnd(); });
 }
 const ic = (k, c = '') => `<img class="gic ${c}" src="icons/${k}.webp" alt="" draggable="false">`;
+const unit = (n, u) => n === 1 ? u.replace('people', 'person').replace(/\b(wins|bullseyes|truths|votes|imposters|escapes|times|sweeps|takes|guesses|prices|drawings)\b/, w => w === 'guesses' ? 'guess' : w.slice(0, -1)) : u;
 const kindBanner = (g, k) => KIND[g] && KIND[g][k] ? `<div class="twist">${KIND[g][k]}</div>` : '';
 let S = null, role = null, code = null, me = null, clockOff = 0, recvAt = Date.now();
 const qs = new URLSearchParams(location.search);
@@ -519,7 +520,7 @@ const TV = (() => {
       const rows = [...S.players].sort((a, b) => b.score - a.score), has = !!window.Stage;
       const pod = [1, 0, 2].map(k => rows[k] ? `<div class="pod p${k + 1}" style="--c:${rows[k].color}">${has ? '' : av(rows[k], 'huge', 'happy')}<b>${esc(rows[k].name)}</b><span>${rows[k].score}</span>${has ? '' : `<div class="blk">${k + 1}</div>`}</div>` : '').join('');
       st.innerHTML = `<div class="podium ${has ? 'p3d' : ''}"><h1 class="shout">PARTY CHAMPION${rows[0] ? ': ' + esc(rows[0].name) : ''}</h1><div class="pgrid"><div class="pods">${pod}</div>
-        <div class="awards">${(S.awards || []).map((a, i) => { const p = P(a.pid); return p ? `<div class="award sticker" style="--c:${p.color};animation-delay:${3.6 + i * .45}s">${av(p, '', 'happy')}<div><small>${a.title}</small><b>${esc(p.name)}</b><em>${a.n} ${a.unit}</em></div></div>` : ''; }).join('')}</div></div>
+        <div class="awards">${(S.awards || []).map((a, i) => { const p = P(a.pid); return p ? `<div class="award sticker" style="--c:${p.color};animation-delay:${3.6 + i * .45}s">${av(p, '', 'happy')}<div><small>${a.title}</small><b>${esc(p.name)}</b><em>${a.n} ${unit(a.n, a.unit)}</em></div></div>` : ''; }).join('')}</div></div>
         <div class="rest">${rows.slice(3).map((p, k) => `<span>${k + 4}. ${esc(p.name)} · ${p.score}</span>`).join('')}</div></div>`;
       later(3000, () => { FX.speed(); FX.cannons(110); window.Stage && Stage.punch(); }); [4600, 6200, 8200].forEach(t => later(t, () => FX.burst(innerWidth * (.15 + Math.random() * .4), innerHeight * (.15 + Math.random() * .3), { n:40, r:9 }))); later(3400, () => FX.rain(140, 5));
       return;
@@ -590,7 +591,7 @@ const Hype = (() => {
   function next(){ const el = $('#lower'); if(!q.length || !el){ busy = false; return; } busy = true; const [h, p, ms] = q.shift(); el.innerHTML = `<div class="lt" style="--c:${p ? p.color : '#2459ff'}">${p ? av(p, '', 'happy') : ''}<b>${h}</b></div>`; el.className = ''; void el.offsetWidth; el.className = 'on'; setTimeout(() => { el.className = 'off'; setTimeout(next, 420); }, ms); }
   /* compare once a reveal is over, so the banner never spoils it */
   function check(){
-    if(!S || S.phase === ph) return; const was = ph; ph = S.phase; if(['lobby', 'menu', 'intro'].includes(ph)){ if(ph !== 'menu') streak = {}; snap(); return; }
+    if(!S || S.phase === ph) return; const was = ph; ph = S.phase; if(['lobby', 'menu', 'scores', 'podium', 'vote'].includes(ph)){ q = []; const el = $('#lower'); if(el && el.className === 'on') el.className = 'off'; } if(['lobby', 'menu', 'intro'].includes(ph)){ if(ph !== 'menu') streak = {}; snap(); return; }
     if(!/_r$|_gr$/.test(was) || ph === 'scores' || ph === 'podium' || was === 'vote_r' || /_guess$/.test(ph) || was === 'quip_r') { if(/_q$|_w$|_guess$|_i$|_clue$|_show$|_d$/.test(ph) && !Object.keys(base).length) snap(); return; }
     const pl = S.players.filter(p => !p.late && !p.gone), gains = pl.map(p => [p, p.score - (base[p.pid] || 0)]), top = Math.max(0, ...gains.map(g => g[1])); let done = false;
     gains.forEach(([p, n]) => { streak[p.pid] = top > 0 && n === top ? (streak[p.pid] || 0) + 1 : 0; });
@@ -834,7 +835,7 @@ const Phone = (() => {
       return;
     }
     if(ph === 'podium'){
-      const k = rankOf(me), aw = (S.awards || []).filter(a => a.pid === me); pb.innerHTML = `<div class="endcard ${k === 1 ? 'win' : ''}">${k === 1 ? ic('trophy') : ''}${av(p, 'mega', 'happy')}<h2>${k === 1 ? 'PARTY CHAMPION!' : ord(k) + ' place'}</h2><p>${p.score} points tonight</p></div>${aw.map(a => `<div class="maw"><small>YOUR AWARD</small><b>${esc(a.title)}</b><span>${a.n} ${esc(a.unit)}</span></div>`).join('')}`; if(k < 4) setTimeout(() => FX.cannons(60), 3000);
+      const k = rankOf(me), aw = (S.awards || []).filter(a => a.pid === me); pb.innerHTML = `<div class="endcard ${k === 1 ? 'win' : ''}">${k === 1 ? ic('trophy') : ''}${av(p, 'mega', 'happy')}<h2>${k === 1 ? 'PARTY CHAMPION!' : ord(k) + ' place'}</h2><p>${p.score} points tonight</p></div>${aw.map(a => `<div class="maw"><small>YOUR AWARD</small><b>${esc(a.title)}</b><span>${a.n} ${esc(unit(a.n, a.unit))}</span></div>`).join('')}`; if(k < 4) setTimeout(() => FX.cannons(60), 3000);
       return;
     }
     pb.innerHTML = look('Look at the TV!', '');
