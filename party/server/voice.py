@@ -2,12 +2,14 @@
 First start downloads the voice model once (about 120 MB). If anything is missing, the game simply plays with the recorded lines only."""
 import asyncio, io, os, re, subprocess, sys, threading, time, urllib.request, wave
 
-VOICE, SPEED = "am_michael", 1.05
+# Monty Kazoo's voice: a bright voice pushed 1.5x away from a calm one, which makes the pitch jump around like a real game show host
+PUSH, SPEED = 1.5, 1.05
+LOUD = {"ARE", "YOU", "AND", "IS", "ONE", "NOT", "OUT", "ALL", "THE", "HAD", "SO", "TOO", "MY", "NO", "YES", "GO", "NOW"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(os.environ.get("PARTY_DATA") or os.path.join(HERE, "data"), "voice")
 BASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
 FILES = [("kokoro-v1.0.int8.onnx", 92361271), ("voices-v1.0.bin", 28214398)]
-ENGINE, STATE, CACHE, LOCK = None, "off", {}, threading.Lock()
+ENGINE, STYLE, STATE, CACHE, LOCK = None, None, "off", {}, threading.Lock()
 
 
 def key(s):
@@ -18,12 +20,16 @@ def key(s):
     return f"{h:08x}{len(s.encode('utf-8')) & 0xfff:03x}"
 
 
+def style(k, push=PUSH):
+    import numpy as np
+    return (k.get_voice_style("am_fenrir") * push - k.get_voice_style("am_michael") * (push - 1)).astype(np.float32)
+
+
 def speakable(s):
     s = re.sub(r"_{2,}", " blank ", s)
     s = re.sub(r"[^\w\s.,!?'’:;%$&()\-é/]", " ", s)
     s = s.replace("SCODE", "Ess Code").replace("’", "'").replace("LJ", "L J").replace("T. rex", "T rex")
-    if len(s) > 3 and s.isupper():
-        s = s.capitalize()
+    s = re.sub(r"\b[A-Z]{2,}\b", lambda m: m[0].lower() if m[0] in LOUD or len(m[0]) > 3 else m[0], s)      # shouting is for the eyes: capitals get spelled out otherwise
     return re.sub(r"\s+", " ", s).strip()[:260]
 
 
@@ -32,7 +38,7 @@ def boot(log=print):
 
 
 def _boot(log):
-    global ENGINE, STATE
+    global ENGINE, STYLE, STATE
     try:
         STATE = "loading"
         os.makedirs(DIR, exist_ok=True)
@@ -52,7 +58,8 @@ def _boot(log):
         from kokoro_onnx import Kokoro
         e = Kokoro(os.path.join(DIR, FILES[0][0]), os.path.join(DIR, FILES[1][0]))
         t = time.time()
-        a, sr = e.create("Welcome to the party.", voice=VOICE, speed=SPEED)
+        STYLE = style(e)
+        a, sr = e.create("Welcome to the party.", voice=STYLE, speed=SPEED)
         ENGINE, STATE = e, "ready"
         log(f"Host voice: ready ({(time.time() - t) / (len(a) / sr):.1f}x). The host can say names and answers.")
     except Exception as x:
@@ -60,14 +67,16 @@ def _boot(log):
         log(f"Host voice: live speech is off ({x!r}). Recorded lines still play.")
 
 
-def make(text):
+def make(text, stale=None):
     k = key(text)
     if k in CACHE:
         return CACHE[k]
     with LOCK:
         if k in CACHE:
             return CACHE[k]
-        a, sr = ENGINE.create(speakable(text), voice=VOICE, speed=SPEED, lang="en-us")
+        if stale and stale():                  # the show has moved on: don't waste time on an old joke
+            return None
+        a, sr = ENGINE.create(speakable(text), voice=STYLE, speed=SPEED, lang="en-us")
         import numpy as np
         a = np.clip(a / max(.05, float(np.abs(a).max())) * .92, -1, 1)
         b = io.BytesIO()
@@ -79,10 +88,10 @@ def make(text):
         return CACHE[k]
 
 
-async def say(text):
+async def say(text, stale=None):
     if STATE != "ready" or not speakable(text):
         return None
     try:
-        return await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(None, make, text), 20)
+        return await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(None, make, text, stale), 20)
     except Exception:
         return None

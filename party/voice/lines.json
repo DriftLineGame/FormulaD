@@ -1,235 +1,414 @@
 {
  "welcome": [
-  "Welcome to SCODE Party! Scan the code, pick a face, and get in here.",
-  "Good evening, party people! Phones out. Dignity away. Let's play.",
-  "Welcome back to SCODE Party. I missed you. Well, some of you."
+  "Welcome, welcome, welcome to SCODE Party! I'm your host, Monty Kazoo! Scan that code, grab a face, and get in here!",
+  "Good evening, party people! I'm Monty Kazoo, and I live inside your television! It's roomy! Scan the code!",
+  "Hello, living room! Monty Kazoo here! We've got seventeen games, one couch, and absolutely no insurance! Let's go!",
+  "It's game night! I'm Monty Kazoo! Tonight's prize budget is eleven dollars, and I already spent nine of it on this moustache!"
+ ],
+ "idle": [
+  "Take your time. I'm only a sentient microphone. I have nowhere to be.",
+  "Fun fact! The code on the screen is not decorative!",
+  "I've warmed up the band! The band is one raccoon named Gerald. He's my agent. He's also the band.",
+  "If you're reading this, no you're not, I'm talking. Scan the code!",
+  "Phones out! Unless you're driving. If you're driving, why is there a couch in your car?",
+  "Is this everybody? This feels like everybody. Wow. Okay. We'll make it work!"
  ],
  "wait3": [
-  "I need at least three of you. Go grab somebody. Anybody. The dog counts. Actually, no, he doesn't."
+  "I need at least three of you! Go grab somebody! Anybody! No, the cat already said no!"
  ],
  "vote": [
-  "Time to vote! Pick the next game on your phone.",
-  "What are we playing next? Your phones decide.",
-  "Democracy time. Vote for the next game."
+  "Time to vote for the next game! Choose wisely! Or don't! I get paid either way!",
+  "Democracy time! Grab your phone and pick the next game!",
+  "You pick the next game! That way it's your fault!"
+ ],
+ "again": [
+  "Again? You people are insatiable! I love it!",
+  "Oh, we're running it back! Same game, brand new regrets!",
+  "You remember the rules! And if you don't, just press things confidently!",
+  "Round two of this one! I've learned nothing, and I hope you haven't either!",
+  "This one again! You liked it, or you want revenge!"
  ],
  "i_wave": [
-  "This is Wavelength. One player is the Psychic, and only they can see the target on the dial. They give you one clue. You spin your dial to where you think it points. The closer you get, the more you score."
+  "It's time for Wavelength! One of you is the Psychic, and only they can see the target! They give you one clue. You spin your dial to where you think it lands! The closer you get, the more you score! It's mind reading, without the qualifications!"
  ],
  "i_hot": [
-  "Hot Takes! I'll show you a spicy opinion. First, be honest, and drag the needle to where you really stand. Then guess where the whole room will land. The closest guess wins."
+  "Hot Takes! I'll show you an opinion so spicy it should come with milk! Drag the needle to how you really feel. Then guess where the whole room lands! Be honest! We're all going to judge you anyway!"
  ],
  "i_scale": [
-  "This is Scale It. I'll show you two things. You already know the size of one. Stretch the other one until it's the right size. It is always weirder than you think."
+  "This is Scale It! I show you two things. One's locked. You stretch the other until it's the right size! Sounds easy! It is not! Everything on Earth is the wrong size, and tonight, you'll finally find out!"
+ ],
+ "i_geo": [
+  "Scale It, two point oh! Every country on Earth! One is locked at its real size, and you stretch the other to match! No numbers! No clues! And don't you dare trust the map in your head. That map has been lying to you since grade three!"
  ],
  "i_price": [
-  "Price Check! I'll show you something real, with a real Canadian price. Type your best guess. The closest one without going over gets a bonus."
+  "Price Check! Real stuff! Real Canadian prices! Type your best guess, and the closest one without going over grabs a bonus! Finally, all that complaining about groceries is going to pay off!"
  ],
  "i_hilo": [
-  "Higher or Lower. Is the next thing bigger, faster, newer, or more expensive? One wrong answer and you're a ghost. Get two in a row to come back to life."
+  "Higher or Lower! Is the next one bigger, faster, older, or pricier? Get it wrong, and you're a ghost! Get two in a row, and you claw your way back from the grave! Spooky! Educational! Spooky!"
  ],
  "i_rush": [
-  "Reaction Rush! A brand new mini game every round, right on your phone. No thinking. Just thumbs."
+  "Reaction Rush! A brand new mini game every single round! No thinking! No strategy! Just thumbs! If you've ever ignored a loved one for your phone, tonight, that was training!"
  ],
  "i_sketch": [
-  "Sketch and Guess. Everybody gets a secret prompt to draw. Then we hang your masterpiece on the wall, and everyone makes up a fake title. Can you spot the real one?"
+  "Sketch and Guess! You each get a secret thing to draw. Then we hang it on the wall, everybody makes up a fake title, and we all pretend we can tell what it is! It's exactly like a real art gallery!"
  ],
  "i_fib": [
-  "Fake Facts! I'll give you a true fact with a word missing. Write a lie that sounds real. Then find the truth, and hope that everybody falls for yours."
+  "Fake Facts! I give you a true fact with a hole in it. You fill that hole with a lie! Fool your friends, score points. Find the truth, score more! It's lying to your family, but with a scoreboard!"
  ],
  "i_mlt": [
-  "Most Likely To! I ask the question, and you vote for the person who fits it best. Vote with the crowd to score. No, you may not be offended."
+  "Most Likely To! I ask the question, and you all point the finger! Vote with the crowd, and you score! No hard feelings! Well. Some hard feelings. Medium feelings!"
  ],
  "i_quip": [
-  "Quip Clash. Two of you get the same prompt. You both write something funny, and the room picks a winner. Win every vote for a clean sweep."
+  "Quip Clash! Two of you get the same prompt. You both write something funny, and the room picks a winner! Get every single vote, and that's a clean sweep! Be funny! No pressure! The whole room will be staring at it!"
  ],
  "i_imp": [
-  "Imposter! Everybody knows the secret word, except for one of you. Give clues, act normal, and find the faker. If you're the imposter, good luck."
+  "Imposter! Everybody knows the secret word, except one of you! Give a clue. Act natural. Sniff out the faker! And if you ARE the faker, just nod slowly, and say something about texture!"
  ],
  "i_lm": [
-  "Welcome to Loud Mouth, the debate show with no facts! You'll write an opinion, then two of you will argue about it out loud. Everybody else, run to the side you agree with. You can change your mind any time you like."
+  "Loud Mouth! The debate show with no facts, no research, and no indoor voices! Write a terrible opinion, then two of you will fight for it out loud! Everyone else, run to whichever side is winning!"
  ],
  "i_an": [
-  "This is Act Natural. Your phone will tell you to do something. Everybody gets the instruction, except for one person, who has to copy you and act natural. Find the faker before they get away with it."
+  "Act Natural! Your phone tells you to do something. Everybody gets the instruction, except one of you! That one has to copy the others, and pray! Then we all point at someone and yell! Just like the holidays!"
  ],
  "i_pl": [
-  "Look into the spiral. Welcome to Past Lives. You're about to discover who, or what, you used to be. Answer my questions as that person. Everyone here is secretly connected, except for one odd soul. And it might be you."
+  "Look into the spiral! Deeper! Deeper! Not that deep, come back! Welcome to Past Lives! You're about to find out who you used to be. Answer my questions as that person, because somebody in here does not belong!"
  ],
  "i_so": [
-  "Sort It Out! Two teams, two giants, three categories. Words come flying at your phone. Sort them, or pass them to a teammate. And if you see a bomb, throw it at the other team!"
+  "Sort It Out! Two teams! Two giants! Words come flying at your phone. Sort them, or shove them onto a teammate! And if you see a bomb, that is not a word! Get rid of it!"
  ],
  "i_ms": [
-  "Welcome to Merch Madness! You draw it. You write it. You mash them together into a shirt. Then the shirts fight to the death. Fashion has never been so violent."
+  "Merch Madness! You draw it! You write it! You mash them into a shirt nobody asked for! And then, the shirts fight! To the death! Fashion has never been this violent, or this badly drawn!"
  ],
- "lm_write": [
-  "Write your opinion! The dumber the better, as long as you can defend it."
+ "start": [
+  "Here we go!",
+  "Alright, fingers ready!",
+  "Let's do this!",
+  "Eyes on the prize! There's no prize! Eyes on it anyway!",
+  "And we're off!",
+  "Look alive! Or at least look awake!"
  ],
- "lm_edit": [
-  "Time to cause problems. Pick one word in this opinion, and change it."
+ "double": [
+  "Final round! Everything's worth double! Panic accordingly!",
+  "This is it! Last round! Double points! Someone's about to ruin someone's evening!",
+  "Final round! Double points! If you're losing, congratulations, you're about to be interesting!",
+  "Last one! Double points! This is where friendships go to be tested!"
  ],
- "lm_go": [
-  "Debaters, stand up! Everyone else, pick a side!",
-  "Let's hear it! Loud mouths, on your feet!"
+ "everyone": [
+  "That's everybody! Let's see the damage!",
+  "All locked in! No take backs!",
+  "Everyone's in! Oh, this is going to be good!"
  ],
- "lm_free": [
-  "Free for all! Both of you, go!",
-  "No more turns. Everybody shout!"
- ],
- "lm_end": [
-  "Time! Put your voices down, and step away from the podium.",
-  "That's time! Let's see who the crowd believed."
- ],
- "an_look": [
-  "Check your phone. Keep it secret. And keep your face very still.",
-  "Phones up. Read your instruction, and do not react."
- ],
- "an_count": [
-  "Ready? Three. Two. One. Now!"
- ],
- "an_hold": [
-  "Hold it right there! Look around the room.",
-  "Freeze! Nobody move. Look at everybody."
- ],
- "an_talk": [
-  "Now you know the question. So, somebody has some explaining to do.",
-  "That was the instruction. Did everyone's answer make sense? Discuss."
- ],
- "an_vote": [
-  "Vote now. Who's faking it?"
- ],
- "an_caught": [
-  "Caught! You have the right to remain embarrassed.",
-  "Gotcha! The faker is out!"
- ],
- "an_away": [
-  "You couldn't agree! The faker lives on. Let's try that again.",
-  "No majority. The faker is still among us."
- ],
- "an_escape": [
-  "And the faker gets away with everything! Incredible. Terrible. But incredible."
- ],
- "pl_look": [
-  "You're getting sleepy. Very sleepy. Look at your phone, and meet your past life."
- ],
- "pl_talk": [
-  "Interesting. Very interesting. Does somebody not quite fit?",
-  "Hmm. One of those answers is bothering me."
- ],
- "pl_vote": [
-  "Time to decide. Who is the odd soul? Remember, it could be you."
- ],
- "pl_rev": [
-  "Let's wake you all up, and find out who you were."
- ],
- "so_go": [
-  "Three. Two. One. Sort!"
- ],
- "so_bomb": [
-  "Bomb! Bomb! Get rid of it!"
- ],
- "so_end": [
-  "Time's up! Let's check your work."
- ],
- "so_fast": [
-  "Faster this time!"
- ],
- "ms_draw": [
-  "Time to draw! Make something worthy of a shirt."
- ],
- "ms_slog": [
-  "Now, write some slogans. Short, loud, and a little bit wrong."
- ],
- "ms_make": [
-  "Pick a drawing. Pick a slogan. Make a shirt nobody asked for."
- ],
- "ms_fight": [
-  "Shirts, to the arena! Vote for your champion!",
-  "Next challenger! Vote now!"
- ],
- "ms_ko": [
-  "Knockout!",
-  "Oh, that is going to stain!",
-  "Down goes the shirt!"
- ],
- "ms_final": [
-  "This is the final. Mash that button for your shirt! Mash it!"
- ],
- "ms_win": [
-  "We have a champion! Somebody actually print that. Please."
+ "hurry": [
+  "Ten seconds! Type anything! Type a vegetable!",
+  "Ten seconds! Move those thumbs!",
+  "Tick tock! Done is better than good!",
+  "Ten seconds left! I believe in some of you!",
+  "Ten seconds! That's plenty of time! That's no time at all!",
+  "Clock's ticking! I can hear it! Because I'm the one doing it!"
  ],
  "write": [
-  "Get writing!",
-  "Start typing. The clock is running."
+  "Get writing! Be funny! Or be fast! Ideally, be one of those!",
+  "Go, go, go! The first thing in your head is probably fine! Probably!",
+  "Phones up! Make me laugh! I'm easy!",
+  "Fingers ready! Brains optional!",
+  "Type something! The first thing in your head! No, not that!"
  ],
  "lie": [
-  "Now, lie to your friends.",
-  "Write a lie. Make it boring. Boring is believable."
+  "Now, lie to your loved ones!",
+  "Write a lie! Make it believable! Channel every excuse you've ever given a teacher!",
+  "Time to lie! Look them right in the eyes! Then type!",
+  "Lie to me! Make it boring! Boring lies are the best lies!"
  ],
  "pickv": [
   "Vote now!",
-  "Time to vote.",
-  "Pick your favourite."
+  "Pick your favourite! Hurt somebody's feelings!",
+  "To the phones! Vote!",
+  "Vote for the best one! And yes, everyone will know!",
+  "Votes in! Be honest! Or be mean! Both work!"
  ],
  "truth": [
-  "Which one is the truth?",
-  "One of these is real. Find it."
+  "Which one is true? One of these is a fact, and the rest are your friends!",
+  "Find the truth! Trust nobody! Especially them!",
+  "One of these is real! Terrifying, isn't it?",
+  "Somewhere up there is the truth! It's hiding behind your relatives!",
+  "Choose carefully! Somebody on this couch wrote that!"
  ],
  "draw": [
-  "Start drawing! And don't write words on it. I see you."
- ],
- "hurry": [
-  "Ten seconds!",
-  "Hurry up!",
-  "Almost out of time!"
- ],
- "reveal": [
-  "Let's see how you did.",
-  "Okay, here it comes.",
-  "Moment of truth."
- ],
- "wow": [
-  "Wow. Nailed it.",
-  "Somebody is showing off.",
-  "That is suspiciously good."
- ],
- "bad": [
-  "Ouch. Not one of you.",
-  "Well. That was a disaster.",
-  "I expected more from this room."
- ],
- "sweep": [
-  "Clean sweep! Total domination.",
-  "Every single vote! Brutal."
- ],
- "double": [
-  "Final round! Everything is worth double.",
-  "Last round, double points. This is where it all falls apart."
- ],
- "scores": [
-  "Let's look at the scores.",
-  "Here's where everybody stands."
- ],
- "podium": [
-  "What a night! Let's hand out some trophies.",
-  "That's the show! Here are your champions."
- ],
- "paused": [
-  "Paused. I'll just wait here, then."
- ],
- "impgo": [
-  "Look at your phone. Hold to see the secret word."
+  "Start drawing! And no writing words on it! I see you! I see everything! I'm in the television!",
+  "Draw! Remember, there are no mistakes! There are only disappointing drawings!"
  ],
  "clue": [
-  "The Psychic is thinking. This could take a while."
+  "The Psychic is thinking. You can smell it from here.",
+  "Quiet please! The Psychic is receiving a message! It might be gas!",
+  "Come on, Psychic! One clue! No pressure! Everyone's watching!"
  ],
  "spin": [
-  "Clue's in! Spin your dials."
+  "The clue is in! Spin those dials!",
+  "There's your clue! Don't look at me, I didn't write it! Spin!",
+  "Dials out! What on earth did they mean by that?"
  ],
- "i_geo": [
-  "Welcome to Scale It, two point oh! Every country on Earth. One is locked at its real size. You stretch the other one to match. No numbers. No clues. And no, you cannot ask a map. The map has been lying to you."
+ "wow": [
+  "Wow! Dead on!",
+  "Perfect! Are you kidding me? Perfect!",
+  "Bullseye! Somebody check them for wires!",
+  "Oh, that's disgusting! That's so good!",
+  "Nailed it! I'd clap, but I'm a microphone!"
+ ],
+ "bad": [
+  "Ouch! Not one of you!",
+  "Nobody! Not a single one! I've seen houseplants do better!",
+  "Well! That was a group effort! A group failure, but a group effort!",
+  "Zero! A whole room of zeroes! Gerald got that one, and Gerald's a raccoon!",
+  "Oh no. Oh, buddies. No.",
+  "Nothing! Zip! The couch is ashamed of you!",
+  "No points for anybody! We'll cut that out of the broadcast!"
+ ],
+ "reveal": [
+  "Let's see how you did!",
+  "Moment of truth!",
+  "Alright, let's look at this mess!",
+  "And the answer is!"
+ ],
+ "okay": [
+  "Not bad! Not good! But not bad!",
+  "I've seen worse! I've seen it tonight!",
+  "Respectable! Ish!",
+  "Somebody in here is paying attention! It's a start!",
+  "Points were had! By some!",
+  "Well, that happened!"
+ ],
+ "sweep": [
+  "Clean sweep! Every single vote! Call the police, there's been a robbery!",
+  "Sweep! Total domination! Frame it! Hang it over the fireplace!",
+  "Unanimous! That never happens! Drink it in!"
+ ],
+ "tie": [
+  "It's a tie! Nobody wins! Everybody wins! Mostly nobody!",
+  "A tie! How dare you both be equally good!",
+  "Dead even! That's either very fair, or very sad!",
+  "Tied! Somebody has to lose, and nobody will! Typical!"
+ ],
+ "scores": [
+  "Let's look at the scores!",
+  "Time for the numbers! Hide your faces!",
+  "Scoreboard! Bring tissues!",
+  "Here come the scores! If you're losing, act like you don't care!",
+  "Math time! I did it myself! With my moustache!"
+ ],
+ "podium": [
+  "What a night! What a crowd! What is that smell! It's time for trophies!",
+  "Ladies! Gentlemen! Couch! It's the moment you've been arguing about! The awards!",
+  "That's the last game! Straighten your sweatpants! It's the awards!"
+ ],
+ "bye": [
+  "That's our show! I'm Monty Kazoo! Please recycle your snacks, and hug your raccoon! Goodnight!",
+  "You don't have to go home! You're already home! I'm Monty Kazoo, goodnight!",
+  "Thanks for playing! I've been Monty Kazoo! You've been, honestly, a lot! Goodnight, everybody!"
+ ],
+ "paused": [
+  "Paused! I'll just stay here. In the dark. Inside the TV. It's fine!",
+  "And we're paused! If you're getting snacks, I like the crunchy ones!",
+  "Paused! Nobody look at anybody else's phone!"
+ ],
+ "resume": [
+  "And we're back!",
+  "Welcome back! Did you bring me anything? No? Okay!"
+ ],
+ "impgo": [
+  "Look at your phone! Hold it down to see the word! And fix your face! Everyone's watching your face!",
+  "Secret word time! Peek, and then act completely normal! Nobody? Nobody can do normal? Okay!",
+  "New word! New liar! Peek, and say nothing!",
+  "Check your phone! If it says you're the Imposter, breathe! In! Out! Lie!"
+ ],
+ "imp_vote": [
+  "Time to vote! Who's the faker? Follow your heart! Your heart is usually wrong!",
+  "Point those fingers! Somebody in this room is a filthy little liar!",
+  "Votes, please! Somebody here is lying, and they brought snacks!",
+  "Pick your suspect! Trust me, it's the quiet one! Or the loud one!"
+ ],
+ "imp_caught": [
+  "Got 'em! Caught red handed! You have the right to remain embarrassed!",
+  "Busted! Oh, the look on that face! Somebody take a picture!",
+  "You got the Imposter! Quick! Take their dessert!"
+ ],
+ "imp_free": [
+  "Wrong! You got the wrong person! The imposter is still out there! And by out there, I mean on the couch!",
+  "Oh, that is an innocent person! You monsters! The faker walks free!",
+  "Wrong person! Somebody apologize! The Imposter is having a wonderful time!"
+ ],
+ "lm_write": [
+  "Write an opinion! The dumber the better! You just have to defend it with a straight face!",
+  "Give me your worst opinion! The one you save for family dinners!",
+  "Give me your worst opinion! The one you save for car rides!"
+ ],
+ "lm_edit": [
+  "Time to cause problems! Change one word in this opinion! Just one! Make it count!",
+  "You get to swap one word! With great power comes great nonsense!",
+  "One word! Change it! Ruin somebody's whole argument!"
+ ],
+ "lm_go": [
+  "Debaters, on your feet! Everybody else, pick a side! And, fight!",
+  "Stand up! Speak up! Make it up! Go!",
+  "Debaters, stand! Facts are not required! Volume is! Go!",
+  "Fight! With words! I have to say that now!"
+ ],
+ "lm_free": [
+  "Free for all! Both of you! At once! Louder!",
+  "Everybody talk! This is just dinner now! Go!"
+ ],
+ "lm_end": [
+  "Time! Put the opinions down, and step away from the podium!",
+  "Stop! That was beautiful! I understood none of it!"
+ ],
+ "an_look": [
+  "Check your phone! Keep it secret! And keep your face very, very still!",
+  "Phones up! Read it! Don't react! You're reacting! Stop reacting!",
+  "Eyes down! Read it! Think of something boring! Taxes! Oatmeal!",
+  "New instruction! One of you got nothing! If that's you, congratulations! Panic quietly!",
+  "Peek at your phone! And stop smiling, I can hear it!"
+ ],
+ "an_count": [
+  "Ready? Three! Two! One! Now!"
+ ],
+ "an_hold": [
+  "Hold it! Hold it right there! Everybody look around!",
+  "Freeze! Take it all in! Somebody here has no idea what they're doing!",
+  "And hold! Don't move! Not even the dog!",
+  "Stay exactly like that! Beautiful! One of these is a lie!",
+  "Statues, everybody! Now look around! Slowly! Suspiciously!"
+ ],
+ "an_talk": [
+  "Here's what I actually asked! So! Somebody has some explaining to do!",
+  "This was the instruction! And one of you has never seen it before in your life!",
+  "Okay! That was the question! Now explain yourselves!",
+  "There it is! Now who in this room is a big fat phony?",
+  "That's what it said! And somebody just learned that right now! Look at them sweat!"
+ ],
+ "an_vote": [
+  "Vote now! Who's faking it?",
+  "Point the finger! Who was making it up?",
+  "Who's the phony? Vote!",
+  "Accuse somebody! It's healthy!",
+  "Time to point! At a family member! Classic!"
+ ],
+ "an_caught": [
+  "Caught! Ha! You have the right to remain embarrassed!",
+  "Got 'em! That was the worst acting I've ever seen, and I've seen Gerald do Shakespeare!",
+  "You got them! It was the eyebrows! It's always the eyebrows!"
+ ],
+ "an_away": [
+  "You couldn't agree! The faker lives! Let's go again!",
+  "No majority! The faker is sweating! Again!",
+  "Split vote! The faker gets another round! And they're smirking! One of you is smirking!",
+  "You can't agree on anything! That explains dinner! Again!"
+ ],
+ "an_escape": [
+  "And the faker gets away with everything! Incredible! Terrible! But incredible!",
+  "They fooled you all! Give that liar a trophy, and never lend them money!",
+  "Nobody caught them! Not one time! Check your wallets!"
+ ],
+ "pl_look": [
+  "You're getting sleepy. Very sleepy. Not you, Dad, stay awake. Now look at your phone, and meet your past life!",
+  "Breathe in. Breathe out. That's the snacks talking. Look at your phone, and see who you were!"
+ ],
+ "pl_talk": [
+  "Interesting. Very interesting. Somebody here does not fit.",
+  "Hmm! One of these souls is not like the others!",
+  "Mm-hm. Mm-hm. I'm writing all of this down. In crayon.",
+  "One of you is making this up. I mean, you all are. But one of you is making it up wrong.",
+  "Fascinating! Medically, spiritually, and legally, fascinating!"
+ ],
+ "pl_vote": [
+  "Who is the odd soul? Vote now! And remember, it could be you!",
+  "Time to choose! Who doesn't belong? Could be you! It's usually you!",
+  "Point to the odd one out! Trust your third eye! It's the one with the crumbs in it!"
+ ],
+ "pl_rev": [
+  "Three. Two. One. Wake up! Let's find out who you all were!",
+  "And, snap! You're back! Let's see who you used to be!"
+ ],
+ "so_go": [
+  "Three! Two! One! Sort!",
+  "Thumbs ready! Go go go!",
+  "Sort! Sort like your laundry never got sorted!"
+ ],
+ "so_bomb": [
+  "Bomb! Bomb! That is a bomb! Get rid of it!",
+  "That's not a word! That's a bomb! Move!",
+  "Hot potato! Very hot! Extremely exploding!",
+  "Tick tick tick! Get it off your phone!"
+ ],
+ "so_end": [
+  "Time's up! Let's see what you did to the alphabet!",
+  "Stop! Drop! Let's check your work!"
+ ],
+ "so_fast": [
+  "Faster this time! I had a coffee!",
+  "Speeding up! Hold onto your thumbs!"
+ ],
+ "ms_draw": [
+  "Time to draw! Make something worthy of a shirt! Or at least a sock!",
+  "Draw something wearable! Think big! Think bold! Think, somebody's aunt might buy it!"
+ ],
+ "ms_slog": [
+  "Now, slogans! Short! Loud! A little bit wrong!",
+  "Write me some slogans! If it could go on a truck, it can go on a shirt!"
+ ],
+ "ms_make": [
+  "Pick a drawing! Pick a slogan! Make a shirt that should not exist!",
+  "Mix! Match! Commit crimes against fashion!"
+ ],
+ "ms_fight": [
+  "Shirts, to the arena! Vote for your champion!",
+  "Two shirts enter! One shirt leaves! Vote!",
+  "Two shirts enter! One shirt leaves! Neither gets washed!"
+ ],
+ "ms_ko": [
+  "Knockout!",
+  "Down goes the shirt!",
+  "Back to the laundry with you!",
+  "That shirt is going straight to the bargain bin!",
+  "Folded! Get it? Folded! I've been saving that!"
+ ],
+ "ms_final": [
+  "This is the final! Mash that button! Mash it! Hurt your thumb for fashion!"
+ ],
+ "ms_win": [
+  "We have a champion! Somebody actually print that! I'm serious! I'll wear it! I don't have a body, but I'll wear it!",
+  "What a shirt! What a mess! What a champion!"
  ],
  "geo_v": [
-  "Where in the world are we playing? Grab your phone and vote.",
-  "First, a group decision. The whole world, or just one continent? Vote now.",
-  "Pick a place, any place. Most votes wins."
+  "Where in the world are we playing? Grab your phone and vote! No, you can't vote for the moon!",
+  "Group decision! The whole planet, or just one continent? Vote now!",
+  "Pick a place! Any place! Most votes wins, and no passports needed!"
+ ],
+ "hilo_ghost": [
+  "Boo! Somebody just became a ghost! Boo!",
+  "Oh, we lost one! Rest in points!",
+  "We have ghosts! The couch is officially haunted!"
+ ],
+ "hilo_back": [
+  "They're back! From the grave! Hide the snacks!"
+ ],
+ "hilo_wipe": [
+  "Everyone's dead! Every single one of you! What a lovely little ghost party!"
+ ],
+ "rush_go": [
+  "Thumbs up! Get ready!",
+  "Next one's coming! Don't blink!",
+  "Shake out those hands!",
+  "Thumbs at the ready! Pinky out, if you're fancy!",
+  "Next one! Wipe the chip dust off your phone!"
+ ],
+ "sketch_look": [
+  "And here is the next masterpiece! I'm being generous!",
+  "Oh! Look at that! What is it? Don't tell me! What IS it?",
+  "Next up in the gallery! Please don't touch the art! You wouldn't want to!"
+ ],
+ "personal": [
+  "Ooh! This one's not from a book! This one's from one of YOU!",
+  "Hold on! I've got gossip! Real, fresh, homemade gossip!",
+  "This next fact comes straight from the couch!",
+  "Uh oh! Somebody in this room told me something! And I have a very big mouth!"
  ]
 }

@@ -11,7 +11,7 @@ import games4 as G4
 import voice as VC
 import profiles as PROF
 
-VERSION = "4.4"
+VERSION = "5.0"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -24,6 +24,16 @@ INPUT_PHASES = {"wave_clue", "wave_guess", "hot_q", "scale_q", "geo_v", "geo_q",
 PACE = {"relaxed": 1.4, "normal": 1.0, "fast": .7}
 LENGTH = {"short": .6, "normal": 1.0, "long": 1.5}
 PHOTOS = {}
+# secrets players tell Monty in the lobby: {n} = the player, {x} = what they wrote
+SECRETS = dict(good=("{n} is weirdly good at ____.", "Who's most likely to beat {n} at {x}?"),
+               bad=("{n} is hilariously bad at ____.", "Who's most likely to be even worse than {n} at {x}?"),
+               food=("The food {n} would fight for is ____.", "Who's most likely to steal {n}'s {x}?"),
+               excuse=("{n}'s go-to excuse is: ____.", "Who's most likely to believe {n}'s excuse: {x}?"),
+               scare=("{n} is secretly scared of ____.", "Who's most likely to prank {n} with {x}?"),
+               song=("The song {n} sings when nobody's around is ____.", "Who's most likely to sing {x} louder than {n}?"),
+               lose=("{n} is always losing ____.", "Who's most likely to be hiding {n}'s {x}?"),
+               tease=("Everybody teases {n} about ____.", "Who's most likely to tease {n} about {x}?"),
+               job=("{n} would make a terrible ____.", "Who's most likely to hire {n} as a {x}?"))
 REACTIONS = ["😂", "🔥", "😱", "👏", "💀", "😭", "🙄", "😡", "🤯", "❤️", "👀", "🎉"]
 BOT_QUIPS = ["A haunted toaster", "Grandma's secret dance moves", "Three raccoons in a trench coat", "Absolutely nothing, and that's the problem",
              "A very confused moose", "The dog did it", "Soggy cereal", "A strongly worded letter", "Glitter. Everywhere.", "Uncle's karaoke night"]
@@ -85,6 +95,7 @@ class Room(G3.Games3, G4.Games4):
         self.last_winners = []
         self.touched = time.time()
         self.epoch = 0
+        self.told, self.stretch = set(), [0, 0.0]
         self.out = []              # quick messages that skip the full update: ("host" or player id, message)
 
     # ---------------------------------------------------------------- players
@@ -94,7 +105,7 @@ class Room(G3.Games3, G4.Games4):
         taken_c = {p["color"] for p in self.players.values()}
         av = next((a for a in random.sample(AVATARS, len(AVATARS)) if a not in taken_a), random.choice(AVATARS))
         col = next((c for c in COLORS if c not in taken_c), random.choice(COLORS))
-        self.players[pid] = dict(pid=pid, name=name, avatar=av, color=col, score=0, online=True, bot=bot, key=secrets.token_hex(8), last=0, photo=0, wins=0, dev=dev, gone=False, rp=0)
+        self.players[pid] = dict(pid=pid, name=name, avatar=av, color=col, score=0, online=True, bot=bot, key=secrets.token_hex(8), last=0, photo=0, wins=0, dev=dev, gone=False, rp=0, facts={})
         if dev:
             PROF.get(dev, name)
         self.stats.setdefault(pid, {})
@@ -131,6 +142,16 @@ class Room(G3.Games3, G4.Games4):
         self.deadline = time.time() + T(secs) if secs else None
         self.wait_from = None
         self.touched = time.time()
+
+    def secret(self, use, skip=()):
+        """one secret nobody has heard yet, from somebody who's playing: (player, key, text)"""
+        c = [(p, k, x) for p in self.humans() for k, x in self.players[p]["facts"].items() if p not in skip and (use, p, k, x) not in self.told]
+        if not c:
+            return None
+        who = random.choice(sorted({x[0] for x in c}))
+        one = random.choice([x for x in c if x[0] == who])
+        self.told.add((use,) + one)
+        return one
 
     def pick(self, pool, key, n=1):
         self.used.setdefault(key, set())
@@ -309,6 +330,10 @@ class Room(G3.Games3, G4.Games4):
         g = self.g
         tw = g["twists"][g["round"] - 1] if g["round"] - 1 < len(g["twists"]) else ""
         q = self.pick(P.MLT, "mlt")[0]
+        if g["round"] == g.setdefault("mine", random.choice((2, 3))) and "duel" not in tw:
+            sec = self.secret("mlt")
+            if sec:
+                q = SECRETS[sec[1]][1].format(n=self.players[sec[0]]["name"], x=sec[2].rstrip(".!?"))
         if "least" in tw:
             q = q.replace("most likely", "LEAST likely")
         duel = random.sample(self.active(), 2) if "duel" in tw and len(self.active()) >= 3 else None
@@ -683,8 +708,18 @@ class Room(G3.Games3, G4.Games4):
     def fib_round(self):
         g = self.g
         fact, truth = self.pick(P2.FIB, "fib")[0]
-        kind = g["kinds"][g["round"] - 1]
-        g.update(fact=fact, truth=truth, lies={}, votes={}, likes={}, opts=None, res=None, mult=2 if kind == "double" else 1, kind=kind)
+        kind, about = g["kinds"][g["round"] - 1], None
+        if "mine" not in g:                                   # which rounds are about somebody in the room
+            mid = [i + 1 for i, k in enumerate(g["kinds"]) if 0 < i < len(g["kinds"]) - 1]
+            mid.sort(key=lambda i: (g["kinds"][i - 1] != "normal", random.random()))
+            g["mine"], g["subjects"] = mid[:2 if len(mid) > 3 else 1], []
+        if g["round"] in g["mine"]:
+            sec = self.secret("fib", g["subjects"])
+            if sec:
+                about = sec[0]
+                g["subjects"].append(about)
+                fact, truth = SECRETS[sec[1]][0].format(n=self.players[about]["name"]), sec[2].rstrip(".!?")
+        g.update(about=about, fact=fact, truth=truth, lies={}, votes={}, likes={}, opts=None, res=None, mult=2 if kind == "double" else 1, kind=kind)
         self.set_phase("fib_w", 22 if kind == "speed" else 50)
 
     def fib_inputs_done(self):
@@ -692,7 +727,7 @@ class Room(G3.Games3, G4.Games4):
         if self.phase == "fib_w":
             return all(p in g["lies"] for p in self.humans())
         if self.phase == "fib_v":
-            return all(p in g["votes"] for p in self.humans())
+            return all(p in g["votes"] for p in self.humans() if p != g["about"])
         return False
 
     def after_fib_w(self):
@@ -845,7 +880,7 @@ class Room(G3.Games3, G4.Games4):
         self.public3(st)
         self.public4(st)
         if self.game == "fib" and ph.startswith("fib_"):
-            f = dict(fact=g["fact"], mult=g["mult"], kind=g["kind"], done=sorted(g["lies"]))
+            f = dict(about=g["about"], fact=g["fact"], mult=g["mult"], kind=g["kind"], done=sorted(g["lies"]))
             if ph in ("fib_v", "fib_r"):
                 f["opts"] = [dict(i=x["i"], text=x["text"]) for x in g["opts"]]
                 f["voted"] = sorted(g["votes"])
@@ -982,7 +1017,9 @@ async def broadcast(room):
     pub = room.public()
     for ws, info in list(room.socks.items()):
         st = dict(pub)
-        if info.get("role") == "player" and info.get("pid") in room.players:
+        if info.get("role") == "host":
+            st["facts"] = {k: q["facts"] for k, q in room.players.items() if q["facts"] and not q["gone"]}
+        elif info.get("role") == "player" and info.get("pid") in room.players:
             st["you"] = room.private(info["pid"])
         await send(ws, t="state", s=st)
 
@@ -1079,6 +1116,18 @@ async def handle(ws, me, m, ip):
             if m.get("len") in LENGTH:
                 room.cfg["len"] = m["len"]
             return await broadcast(room)
+        if t == "pace" and isinstance(m.get("ms"), (int, float)) and room.deadline and room.paused is None and re.search(r"(_r|_gr|_fr|_br|_vr|_i|_break)$|^(scores|intro)$", ph) and ph not in INPUT_PHASES:
+            now, ms = time.time(), max(0.3, min(12, m["ms"] / 1000))          # the TV knows how long Monty needs: finish early, or hold a reveal until his line is done
+            if room.stretch[0] != room.epoch:
+                room.stretch = [room.epoch, 0.0]
+            if m.get("cut"):
+                room.deadline = min(room.deadline, now + ms)
+            else:
+                add = min(now + ms - room.deadline, 9 - room.stretch[1])
+                if add > 0.05:
+                    room.deadline += add
+                    room.stretch[1] += add
+            return await broadcast(room)
         if t == "unblock":
             room.banned.clear()
             return await broadcast(room)
@@ -1154,6 +1203,13 @@ async def handle(ws, me, m, ip):
         if m.get("color") in COLORS and not any(q["color"] == m["color"] and q["pid"] != pid for q in room.players.values()):
             p["color"] = m["color"]
         return await broadcast(room)
+    if t == "fact" and m.get("k") in SECRETS:
+        x = clean_text(m.get("text"), 40)
+        if x:
+            p["facts"][m["k"]] = x
+        else:
+            p["facts"].pop(m["k"], None)
+        return await to_host(room, t="facts", facts={k: q["facts"] for k, q in room.players.items() if q["facts"] and not q["gone"]})
     if t == "photo":
         d = str(m.get("data", ""))
         if d.startswith("data:image/jpeg;base64,") and len(d) < 90000:
@@ -1279,7 +1335,7 @@ async def handle(ws, me, m, ip):
         text = clean_text(m.get("text"), 40)
         if text:
             if room.norm(text) == room.norm(g["truth"]):
-                return await send(ws, t="error", msg="Whoa, that's actually the TRUE answer! Write a lie instead. 🤫", code="truth")
+                return await send(ws, t="error", msg="That's your real secret! Write a lie about yourself. 🤫" if pid == g["about"] else "Whoa, that's actually the TRUE answer! Write a lie instead. 🤫", code="truth")
             g["lies"][pid] = text
             changed = True
     elif ph == "fib_v" and t == "like" and isinstance(m.get("i"), int):
@@ -1291,7 +1347,7 @@ async def handle(ws, me, m, ip):
         return
     elif ph == "fib_v" and t == "vote" and isinstance(m.get("i"), int):
         o = next((x for x in g["opts"] if x["i"] == m["i"]), None)
-        if o and pid not in o["authors"]:
+        if o and pid not in o["authors"] and pid != g["about"]:
             g["votes"][pid] = m["i"]
             changed = True
     if changed:
@@ -1440,7 +1496,8 @@ async def say(request):
     ip = request.headers.get("CF-Connecting-IP") or request.remote or "?"
     if o not in ALLOWED_ORIGINS or not room or not secrets.compare_digest(str(request.query.get("k", "")), room.host_key) or not rate_ok(ip + "|say", 90):
         return web.Response(status=403)
-    wav = await VC.say(text)
+    ep = request.query.get("e")
+    wav = await VC.say(text, (lambda: str(room.epoch) != ep) if ep else None)
     if not wav:
         return web.Response(status=204, headers={"Access-Control-Allow-Origin": o})
     return web.Response(body=wav, content_type="audio/wav", headers={"Access-Control-Allow-Origin": o, "Cache-Control": "no-store"})

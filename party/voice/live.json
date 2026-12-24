@@ -1,0 +1,391 @@
+{
+ "join": [
+  "{n} is here! Now it's a party!",
+  "{n} has entered the building! Hide the good snacks!",
+  "Hey, it's {n}! Everybody act natural!",
+  "{n}'s in! The average just went up! Or down! We'll see!",
+  "Look who it is! {n}! I was told you'd be taller!",
+  "{n}! You came! Gerald owes me five bucks!",
+  "{n} just joined! I can feel the trouble already!",
+  "Give it up for {n}! No? Nothing? Okay! I'll clap for you, {n}!",
+  "It's {n}! Finally, someone with thumbs!",
+  "Welcome, {n}! Sit anywhere! Not there!",
+  "It's {n}! Everybody hide the good snacks!",
+  "{n} is here! Now it's a party! Before, it was a meeting!",
+  "Welcome, {n}! I've heard things! I wrote them down!"
+ ],
+ "back": [
+  "{n} is back! We saved your seat! We did not save your snacks!",
+  "Oh good, {n} made it back!"
+ ],
+ "fact": [
+  "{n} just told me a secret! Oh, that is going to be useful!",
+  "Ha! Thank you, {n}! I'm writing that down!",
+  "{n}! I cannot believe you just told a microphone that!",
+  "Ooh, {n}! That's going in the file!"
+ ],
+ "slow": [
+  "We're all waiting on {n}! No pressure! Okay, some pressure!",
+  "{n}! Any day now!",
+  "Everyone's done except {n}! Everybody stare at {n}!",
+  "{n} is still thinking! Bold! New! Different for {n}!",
+  "Somebody poke {n}!",
+  "Paging {n}! Would {n} please come to their own phone!",
+  "{n}, it's a party game, not a tax return!",
+  "{n}, I've grown a second moustache waiting for you!",
+  "Everyone's done but {n}! {n} is writing a novel!",
+  "{n}! Blink twice if you need help!"
+ ],
+ "fast": [
+  "{n} locked in already? Did you even read it?",
+  "{n} is locked in first! Confident! Or careless! We'll find out!",
+  "Speedy {n}! That was either genius, or an accident!",
+  "{n}'s already done! Did you even read it?"
+ ],
+ "best": [
+  "{n} takes that one!",
+  "And {n} is the best of the bunch!",
+  "{n}! Look at you go!",
+  "Take a bow, {n}!",
+  "{n} wins the round! Try to look humble!",
+  "That's {n}'s round! Everyone else, thanks for coming!",
+  "{n}! Smart AND in the room! What a combo!",
+  "Big points for {n}! I always believed in you! Since about four seconds ago!"
+ ],
+ "perfect": [
+  "{n}! Perfect! Are you kidding me?",
+  "Dead on, {n}! That's witchcraft!",
+  "{n} nailed it! Somebody check {n}'s sleeves!",
+  "Bullseye for {n}! I got chills! And I'm made of metal!",
+  "{n}, that was disgusting! That was so good!",
+  "Perfect from {n}! Buy a lottery ticket! Split it with me!"
+ ],
+ "worst": [
+  "And then there's {n}! Oh, {n}.",
+  "{n}! What was that? Seriously, what was that?",
+  "{n} was so far off, that guess has its own area code!",
+  "I'm not mad, {n}. I'm just disappointed. No, I'm a little mad.",
+  "{n} went rogue on that one!",
+  "{n}, bless your heart! And your thumbs!",
+  "Somebody check on {n}!",
+  "{n}! That guess was a cry for help!",
+  "Bold strategy, {n}! It did not work! But bold!",
+  "{n}, I've met toasters with better instincts!"
+ ],
+ "zero": [
+  "Nobody! Not even {n}, and {n} looked so sure!",
+  "All of you missed! Even {n}! Especially {n}!",
+  "Zero points! {n}, I expected more! No I didn't!",
+  "{n}, a zero! Perfectly round! Beautiful, in a way!",
+  "Zero for {n}! That's not a score, that's a snack!"
+ ],
+ "streak": [
+  "{n} again! That's {k} in a row! Somebody trip them!",
+  "{k} in a row for {n}! This is getting embarrassing for the rest of you!",
+  "{n} is on fire! {k} straight! Get the extinguisher! Actually, don't!",
+  "It's {n}! Again! I'm starting to think {n} brought notes!",
+  "That's {k} in a row for {n}! Somebody unplug {n}!"
+ ],
+ "cold": [
+  "{n}, you're due! You're so due! It's been {k} rounds!",
+  "Still nothing for {n}! {k} rounds! It's almost impressive!",
+  "{n} is saving it all for later! Right, {n}? Right?"
+ ],
+ "lead": [
+  "{n} takes the lead! Sorry, {m}! Actually, not sorry! This is great!",
+  "New leader! It's {n}! {m}, how do you feel? Don't answer that!",
+  "{n} slides into first! {m}, you're going to want to look away!",
+  "And just like that, {n} passes {m}! The couch is divided!",
+  "{n} just jumped over {m}! {m}, don't look down!",
+  "There's a new boss of the couch! It's {n}! {m}, hand over the good cushion!"
+ ],
+ "close": [
+  "{n} and {m} are only {k} points apart! Nobody breathe!",
+  "It is tight at the top! {n}! {m}! {k} points! I love my job!",
+  "{k} points between {n} and {m}! One of you is about to be insufferable!",
+  "{k} points! That's all that's between {n} and {m}! I can't breathe! I'm a microphone, but still!"
+ ],
+ "runaway": [
+  "{n} is running away with this! Somebody stop {n}! Legally!",
+  "{n} is up by {k}! The rest of you are technically still playing!",
+  "At this point, {n} is just showing off!"
+ ],
+ "last": [
+  "{n}, you're in last place! But first in my heart! After Gerald!",
+  "Hey, {n}! From down there, can you see everyone's shoes?",
+  "{n} is in last! But there's still time! Not a lot! But some!",
+  "Don't give up, {n}! Someone has to hold up the bottom of the scoreboard!",
+  "{n} is in last place! But the view from down there? Lovely!"
+ ],
+ "comeback": [
+  "Look at {n}, climbing out of the basement!",
+  "{n} is alive! From last place! I'm not crying, that's condensation!",
+  "Comeback alert! {n} remembered how to play!"
+ ],
+ "callfact": {
+  "good": [
+   "{n} told me they're weirdly good at {x}. So, not this.",
+   "Remember, {n} is weirdly good at {x}! We all have gifts!",
+   "That's {n} for you! {x}, yes! This, no!"
+  ],
+  "bad": [
+   "{n} once told me they're hilariously bad at {x}. Add this to the list!",
+   "So {n} is bad at {x}, AND this! A double threat!"
+  ],
+  "food": [
+   "Come on, {n}! Pretend the answer is {x}! You'd fight for {x}!",
+   "{n} would have gotten that if the prize was {x}!"
+  ],
+  "excuse": [
+   "What's your excuse, {n}? Oh wait, I know it! Quote, {x}, unquote!",
+   "And {n}'s official statement is: {x}!"
+  ],
+  "scare": [
+   "{n}, you look like you've just seen {x}!",
+   "Relax, {n}! It's only a game! There's no {x} in here! That we know of!"
+  ],
+  "lose": [
+   "{n} is always losing {x}! And now, points!",
+   "First {x}, now this! {n}, you lose everything!"
+  ],
+  "tease": [
+   "You all tease {n} about {x}. After that, you've got new material!",
+   "And you thought {x} was the embarrassing part, {n}!"
+  ],
+  "job": [
+   "{n} said they'd be a terrible {x}. I'm adding this to the list of careers!",
+   "Good news, {n}! You're better at being a {x} than you are at this!"
+  ],
+  "song": [
+   "Cheer up, {n}! Go home and sing {x} about it!",
+   "That score deserves a very sad version of {x}, {n}!"
+  ]
+ },
+ "winner": [
+  "{n} wins {g}! Somebody get that person a trophy, or at least a sandwich!",
+  "Your champion is {n}! Please, hold your applause! No, wait, don't!",
+  "{n} wins it! {n}, you've just won eleven dollars, minus nine dollars, minus Gerald's cut! You owe me a dollar!",
+  "It's {n}! {n} wins! I'm legally required to say congratulations!",
+  "And the winner is... {n}! Drink it in! This is as good as it gets!",
+  "{n} wins {g}! Everyone clap! Louder! Like you mean it!",
+  "And the winner is {n}! I knew it! I didn't know it! But I knew it!"
+ ],
+ "winners": [
+  "It's a tie! {n} and {m} share the win! Which means neither of you gets the good chair!",
+  "{n} and {m}! A tie! Settle it in the driveway!"
+ ],
+ "loser": [
+  "And in last place, with dignity, sort of, {n}!",
+  "Special mention to {n}, who was also here!",
+  "And {n} finishes last! {n}, the couch still loves you!",
+  "Tough game for {n}! On the bright side, it's over!",
+  "And {n} came last! {n}, you were robbed! By yourself!",
+  "Last place, {n}! But first place in my heart! That's worth zero points!"
+ ],
+ "trophy": [
+  "{x}, goes to {n}!",
+  "And {x} is... {n}!",
+  "Our award for {x}: {n}!"
+ ],
+ "night": [
+  "And your champion of the entire night, with {k} points... {n}! Speech! Speech! Short speech!",
+  "The queen, king, and supreme ruler of this couch... is {n}! {k} points! Unbelievable!"
+ ],
+ "wave_psy": [
+  "{n} is the Psychic! Say one clue, {n}! Make it weird!",
+  "Our Psychic is {n}! Everybody lower your expectations!",
+  "{n}, you can see the target! They can't! Don't panic!"
+ ],
+ "wave_clue": [
+  "The clue is, {x}! Huh! Okay! Spin those dials!",
+  "{n} says, {x}! What does that mean? Nobody knows! Spin!",
+  "{x}! That's the clue! That's what {n} went with! Spin!"
+ ],
+ "wave_great": [
+  "{n}, that was a beautiful clue! You're a real psychic! Tell me about my father!",
+  "They read your mind, {n}! There was so much room in there!",
+  "{n}, you beautiful mind reader! They all got it!"
+ ],
+ "wave_poor": [
+  "{n}, that clue helped nobody! It may have hurt some people!",
+  "{x}? {x}, {n}? That was the clue? Wow!",
+  "{n} said {x}, and everybody drove straight into a lake!",
+  "{x}, {n}? {x}? We'll talk about this in the car!"
+ ],
+ "hot_far": [
+  "{n} stands completely alone on this one! Literally! Look how far away that is!",
+  "The room says one thing! {n} says, no thank you!",
+  "{n}, wow! That opinion came from another planet!",
+  "{n}! Out there on your own little island! Is the weather nice?",
+  "{n}, we took a vote, and you're wrong!",
+  "Ladies and gentlemen, {n}! Party of one!",
+  "I respect it, {n}! I don't understand it, but I respect it!",
+  "Somebody go sit with {n}! It's lonely over there!"
+ ],
+ "hot_agree": [
+  "You all agree! Boring! Beautiful, but boring!",
+  "Look at that! The whole couch agrees! Mark the calendar!",
+  "Total agreement! Nobody touch anything! This is the nicest you've ever been!"
+ ],
+ "price_over": [
+  "{n} would have paid {x}! {n}, never go shopping alone!",
+  "{x}, {n}? {x}? Do you want to buy a bridge?",
+  "I'd love to sell {n} a car!",
+  "{n} said {x}! {n}, who is doing your shopping?",
+  "{x}, {n}? For that much, it should come with a butler!",
+  "{n} paid {x}! I'd like to sell {n} my car!"
+ ],
+ "price_win": [
+  "{n} knows their prices! That's what coupons do to a person!",
+  "{n}! Closest without going over! You cheap little genius!",
+  "{n} knows their prices! {n} reads flyers for fun!",
+  "{n}! You sweet coupon genius!"
+ ],
+ "mlt_win": [
+  "It's {n}! Oh, you didn't even hesitate! {n}, how does that feel?",
+  "{n}! Of course it's {n}! It was always {n}!",
+  "The people have spoken, and they're pointing at {n}!",
+  "{n}, that was fast! That was VERY fast! Is there something you want to tell us?",
+  "{n}! That was barely a question!",
+  "It's {n}! Somebody had to be it, and that somebody is always {n}!",
+  "{n} wins this one! Wins is a strong word!"
+ ],
+ "mlt_all": [
+  "Every single one of you said {n}! That's not a vote, that's an intervention!",
+  "Unanimous! {n}, we need to talk!",
+  "Every single vote! {n}, they've been waiting years to say it!"
+ ],
+ "mlt_self": [
+  "And {n} voted for themselves! Honesty! I love it!",
+  "{n} voted for {n}! That's called self awareness, and it's very rare on this couch!"
+ ],
+ "quip_win": [
+  "{n} wins it! That's comedy! Sort of!",
+  "Point to {n}! {m}, walk it off!",
+  "{n} beats {m}! Somebody get {m} a blanket!",
+  "{n} takes it! {m}, I laughed at yours! Quietly! On the inside!",
+  "{n} takes it! {m}, yours was funny too! In a different room, maybe!",
+  "Point to {n}! {m}, I laughed! On the inside! Deep inside!",
+  "{n} beats {m}! I'm writing that one down and stealing it!"
+ ],
+ "quip_sweep": [
+  "Clean sweep for {n}! {m} got nothing! Not even a pity vote!",
+  "Every vote goes to {n}! {m}, I'm so sorry! Actually, that was hilarious!",
+  "Clean sweep for {n}! {m}, I'd like you to have this blanket."
+ ],
+ "imp_guess": [
+  "{n}, you're caught! But guess the word, and you steal it all!",
+  "One last chance, {n}! What was the word?"
+ ],
+ "imp_ok": [
+  "{n} guessed it! Stolen! Right off your plate!",
+  "{n} got the word! You absolute raccoon!",
+  "{n} guessed it! Caught, and still winning! That's just rude!"
+ ],
+ "imp_no": [
+  "Nope! {n} had no idea! None! It was {x}!",
+  "Wrong, {n}! It was {x}! You've been bluffing the whole time!",
+  "{x}, {n}! The word was {x}! You were this close! I'm holding my arms very far apart!"
+ ],
+ "imp_free": [
+  "It was {n}! {n} fooled every single one of you! Never play cards with {n}!",
+  "The faker was {n}! Look at that face! How did you miss that face?",
+  "{n} was the Imposter, and you all let them walk! You even said thank you!",
+  "It was {n}! It was {n} the whole time! Look at that smile!"
+ ],
+ "fib_fool": [
+  "{n} fooled {k} of you! Proud? You should be worried!",
+  "{k} people fell for {n}'s lie! That's a gift! A terrible, terrible gift!",
+  "{n}, you lie so well! Too well! What else have you told us?",
+  "{k} of you believed {n}! Out loud, with your whole chest!",
+  "{n} fooled {k} people! I'm checking everything you've ever told me!",
+  "{n}! {k} victims! You didn't even blink!"
+ ],
+ "fib_none": [
+  "Nobody found the truth! You believed each other! That was your first mistake!",
+  "Zero correct! You had the truth right in front of you, and you said, no thank you!",
+  "Not one of you got it! I'm printing that on a mug!",
+  "The truth is standing right there, waving, and nobody waved back!"
+ ],
+ "fib_sharp": [
+  "{n} saw right through it! You can't lie to {n}!",
+  "Only {n} got it! {n} has a built-in lie detector!",
+  "{n} found the truth all alone! The rest of you, sit by {n} next time!",
+  "One person knew it! And it was {n}! I'm as surprised as you are!"
+ ],
+ "sketch_who": [
+  "That was drawn by {n}! {n}, was the pen upside down?",
+  "And the artist is {n}! They'll teach this in schools! As a warning!",
+  "{n} drew that! On purpose!",
+  "That masterpiece was by {n}! It's going straight on the fridge! The back of the fridge!",
+  "{n} drew that! With their hands! On purpose!"
+ ],
+ "lm_pick": [
+  "{n} says yes! {m} says no way! This is going to be so loud!",
+  "It's {n} against {m}! Shake hands! Or don't!",
+  "In this corner, {n}! In that corner, {m}! In the middle, bad ideas!"
+ ],
+ "lm_win": [
+  "{n} wins the argument! I still don't know what it was about!",
+  "The crowd goes with {n}! {m}, you were loud! That counts for something! It doesn't, but it's nice!",
+  "{n} wins the argument! {m}, you may now storm off!",
+  "{n} takes it! {m} was right, but {n} was louder!"
+ ],
+ "pl_odd": [
+  "{n} was the odd soul! The whole time! Sitting right there!",
+  "It was {n}! {n} was never even in the same century!",
+  "{n} was the odd one out! In this life too, if I'm honest!"
+ ],
+ "so_win": [
+  "{x} team wins the round! That giant is getting enormous! Please stop feeding it!",
+  "{x} team takes it! The other giant needs a snack, and a hug!",
+  "{x} team wins! {x} team, you may now be unbearable about it!"
+ ],
+ "so_boom": [
+  "And {x} team got blown up! Fingers? Everyone still have fingers?",
+  "{x} team got blown up! More than once! Read the label, {x} team!"
+ ],
+ "ms_by": [
+  "Designed by {n}! Available nowhere! Thankfully!",
+  "That shirt was made by {n}! I'd wear it! Under another shirt!",
+  "{n} made that! And you'd wear it! Don't lie, you'd wear it!"
+ ],
+ "rush_win": [
+  "{n} has the fastest thumbs in the room! What have you been training for, {n}?",
+  "{n}! Those thumbs are registered weapons!",
+  "{n} wins! Those are the thumbs of a person with too much screen time!",
+  "{n} is so fast, I think that was a wizard!",
+  "{n}! Those are the fastest thumbs in the living room!"
+ ],
+ "rush_slow": [
+  "{n}, did your phone fall asleep? Did you?",
+  "{n} finished last! There were easier ways to do that! Every other way!",
+  "{n} finished last! We sent out a search party!",
+  "{n}, was your thumb asleep? Was all of you asleep?",
+  "And here comes {n}! Take your time! We've got nowhere to be!"
+ ],
+ "hilo_out": [
+  "{n} is a ghost! Boo! Say boo, {n}!",
+  "We've lost {n}! They were so young! And so wrong!",
+  "{n} is out! {n} has left the building! Emotionally!",
+  "Goodbye, {n}! We'll always have that one round you were good at!",
+  "Down goes {n}! Straight into the snack bowl!"
+ ],
+ "hilo_back": [
+  "{n} is back from the dead! And hungry!",
+  "Welcome back to the living, {n}!",
+  "{n} is back! You can't get rid of {n}! We tried!"
+ ],
+ "scale_big": [
+  "{n} made it {k} times too big! That's not a guess, that's a monster movie!",
+  "{n}, that would crush the entire city!",
+  "{n} was {k} times too big! {n}, did you hold the ruler backwards?",
+  "{k} times too big, {n}! That thing needs its own postal code!"
+ ],
+ "scale_small": [
+  "{n} made it tiny! You could keep that in a drawer, {n}!",
+  "{n}! That's a keychain! You made a keychain!",
+  "{n} went so tiny! {n}, it's not a keychain!",
+  "Aw, {n} made a baby one!"
+ ]
+}
