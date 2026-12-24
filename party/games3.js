@@ -140,7 +140,7 @@ const G3 = (() => {
   }
   /* live race numbers from the phones */
   function live(pid, v){ const l = document.querySelector(`.lane[data-l="${pid}"]`); if(!l) return; l.dataset.v = v; const all = [...document.querySelectorAll('.lane')], base = S.rush && S.rush.mini === 'tap' ? 45 : 12, top = Math.max(base, ...all.map(e => +e.dataset.v || 0)); all.forEach(e => e.style.setProperty('--p', ((+e.dataset.v || 0) / top).toFixed(3))); const em = l.querySelector('em'); if(em.textContent !== String(v)){ em.textContent = v; } }
-  function who(ph){ return ph === 'scale_q' ? S.scale.done : ph === 'geo_q' ? S.geo.done : ph === 'price_q' ? S.price.done : ph === 'rush_p' ? S.rush.done : ph === 'sketch_d' ? S.sketch.ready : ph === 'sketch_w' ? S.sketch.done.concat(S.sketch.art) : ph === 'sketch_v' ? S.sketch.voted.concat(S.sketch.art) : null; }
+  function who(ph){ return ph === 'scale_q' ? S.scale.done : ph === 'geo_q' ? S.geo.done : ph === 'geo_v' ? S.geo.voted : ph === 'price_q' ? S.price.done : ph === 'rush_p' ? S.rush.done : ph === 'sketch_d' ? S.sketch.ready : ph === 'sketch_w' ? S.sketch.done.concat(S.sketch.art) : ph === 'sketch_v' ? S.sketch.voted.concat(S.sketch.art) : null; }
 
   /* ================================================================== PHONE */
   const buzz = n => { try{ navigator.vibrate && navigator.vibrate(n); }catch(e){} };

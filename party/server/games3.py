@@ -6,7 +6,32 @@ import prompts5 as P5
 
 SHAPES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shapes.json"), encoding="utf-8"))
 SH = [{k: x[k] for k in ("id", "name", "cat", "axis", "dim", "m", "w", "h")} for x in SHAPES]
-CO = [{k: x[k] for k in ("id", "name", "the", "note", "easy", "a", "m", "w", "h")} for x in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "countries.json"), encoding="utf-8"))]
+CO = [{k: x[k] for k in ("id", "name", "r", "the", "note", "easy", "a", "m", "w", "h")} for x in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "countries.json"), encoding="utf-8"))]
+REGIONS = ("world", "africa", "asia", "europe", "namerica", "samerica", "oceania")
+
+
+def _geo_pairs():
+    """every fair matchup: clearly different sizes, but close enough that both can be seen on a phone"""
+    log = {c["id"]: (math.log10(c["m"]), math.log10(max(c["w"], c["h"]))) for c in CO}
+    out = {k: [] for k in REGIONS}
+    for t in CO:
+        for r in CO:
+            if t is not r:
+                (a, b), (x, y) = log[t["id"]], log[r["id"]]
+                if .1 <= abs(a - x) <= .74 and abs(b - y) <= .8:
+                    out["world"].append((t, r))
+                    if t["r"] == r["r"]:
+                        out[t["r"]].append((t, r))
+    for k in REGIONS[1:]:                                              # the odd one out in its continent (the Maldives) gets the two nearest in size
+        have = {t["id"] for t, _ in out[k]}
+        for t in CO:
+            if t["r"] == k and t["id"] not in have:
+                near = sorted((c for c in CO if c["r"] == k and c is not t), key=lambda c: abs(log[c["id"]][0] - log[t["id"]][0]))
+                out[k] += [(t, r) for r in near[:2]]
+    return out
+
+
+GEO_PAIRS = _geo_pairs()
 DRAWINGS = {}          # (room, pid) -> json text
 
 # ---------------------------------------------------------------- Reaction Rush mini-games: seconds, lower is better?, highest believable value
@@ -70,31 +95,57 @@ class Games3:
     # ================================================================ Scale It 2.0: every country, true size, no clues
     def geo_round(self):
         g, used = self.g, self.used["geo"]
+        if "region" not in g:                                          # the group picks where in the world first
+            g.update(gvotes={}, tally=None, tie=False)
+            return self.set_phase("geo_v", 20)
         g["kind"] = kind = g["kinds"][g["round"] - 1]
         easy = g["round"] <= 2 or kind in ("double", "blitz")          # famous shapes to open, for the fast round and for the finish; anything in between
-        left = [c for c in CO if c["id"] not in used and (c["easy"] or not easy)]
-        if not left:
-            used -= {c["id"] for c in CO if c["easy"] or not easy}
-            left = [c for c in CO if c["id"] not in used]
-        def fits(t, r):
-            a, b = abs(math.log10(t["m"] / r["m"])), abs(math.log10(max(t["w"], t["h"]) / max(r["w"], r["h"])))
-            return t is not r and .1 <= a <= .72 and b <= .8
-        for _ in range(60):
-            t = random.choice(left)
-            refs = [c for c in CO if fits(t, c)]
-            pool = [c for c in refs if c["easy"]] or refs              # measure against a country people know, if one is anywhere near the size
-            fresh = [c for c in pool if c["id"] not in used] or pool
-            if fresh:
-                break
-        r = random.choice(fresh)
-        used.update((t["id"], r["id"]))
+        pairs = GEO_PAIRS[g["region"]]
+        fame = {t["id"] for t, _ in pairs if t["easy"]}
+        easy = easy and len(fame) >= 4                                 # Oceania has too few famous ones to be picky
+        pool = fame if easy else {t["id"] for t, _ in pairs}
+        if pool <= used:                                               # been everywhere: start again
+            used -= pool
+        tg, rf = g.setdefault("tgts", []), g.setdefault("refs", [])
+
+        # the country first, so every one of them gets the same chance: new to this game, then new tonight
+        def least(items, cost):
+            low = min(map(cost, items))
+            return random.choice([x for x in items if cost(x) == low])
+        met, refs = g.setdefault("met", set()), {}
+        for t, r in pairs:
+            refs.setdefault(t["id"], []).append(r["id"])
+        stale = {t for t, rs in refs.items() if all((r, t) in met for r in rs)}         # could only be a rematch
+        t = least(list({t["id"]: t for t, _ in pairs}.values()), lambda c: 150 * (c["id"] in stale) + 1000 * (c["id"] in tg) + 100 * (easy and not c["easy"]) + 40 * (c["id"] in used))
+        # then what to hold it up against: preferably one people know
+        r = least([r for x, r in pairs if x is t], lambda c: 400 * ((c["id"], t["id"]) in met) + 12 * (c["id"] in rf) + 10 * (not c["easy"]) + 6 * (c["id"] in tg) + 3 * (c["id"] in used))
+        tg.append(t["id"])
+        rf.append(r["id"])
+        met.add((t["id"], r["id"]))
+        used.add(t["id"])
         lr = math.log10(t["m"] / r["m"])
         c = lr + random.uniform(-.45, .45)                             # where the slider sits says nothing about the answer
         lo, hi = c - 1, c + 1
         g.update(tgt=t, ref=r, ratio=t["m"] / r["m"], lo=lo, hi=hi, start=random.uniform(lo + .15, hi - .15), guesses={}, pts=None)
         self.set_phase("geo_q", 20 if kind == "blitz" else 40)
 
+    def after_geo_v(self):
+        """most votes wins, a tie is drawn at random, and no votes at all means the whole world. Bots don't vote."""
+        g = self.g
+        tally = {k: 0 for k in REGIONS}
+        for k in g["gvotes"].values():
+            tally[k] += 1
+        top = max(tally.values())
+        win = [k for k, n in tally.items() if n == top] if top else ["world"]
+        g.update(tally=tally, tie=len(win) > 1, tied=win, region=random.choice(win))
+        self.set_phase("geo_vr", 7 if len(win) > 1 else 5.5)
+
+    def after_geo_vr(self):
+        self.geo_round()
+
     def geo_inputs_done(self):
+        if self.phase == "geo_v":
+            return all(p in self.g["gvotes"] for p in self.humans())
         return self.phase == "geo_q" and all(p in self.g["guesses"] for p in self.humans())
 
     def after_geo_q(self):
@@ -434,9 +485,13 @@ class Games3:
             if ph == "scale_r":
                 sc.update(tgt=t, ratio=g["ratio"], m=t["m"], guesses=g["guesses"], pts=g["pts"])
             st["scale"] = sc
-        if self.game == "geo" and ph.startswith("geo_"):
+        if ph in ("geo_v", "geo_vr"):
+            st["geo"] = dict(voted=sorted(set(g["gvotes"]) | {p for p in self.active() if self.players[p]["bot"]}))
+            if ph == "geo_vr":
+                st["geo"].update(region=g["region"], tally=g["tally"], tie=g["tie"], tied=g["tied"], votes=g["gvotes"])
+        elif self.game == "geo" and ph.startswith("geo_"):
             t, r = g["tgt"], g["ref"]
-            x = dict(tgt={k: t[k] for k in ("id", "name", "the", "note")}, ref={k: r[k] for k in ("id", "name", "the", "note")}, lo=g["lo"], hi=g["hi"], start=g["start"], kind=g["kind"], done=sorted(g["guesses"]))
+            x = dict(tgt={k: t[k] for k in ("id", "name", "the", "note")}, ref={k: r[k] for k in ("id", "name", "the", "note")}, lo=g["lo"], hi=g["hi"], start=g["start"], kind=g["kind"], done=sorted(g["guesses"]), region=g["region"])
             if ph == "geo_r":
                 x.update(ratio=g["ratio"], ta=t["a"], ra=r["a"], guesses=g["guesses"], pts=g["pts"])
             st["geo"] = x
@@ -474,6 +529,8 @@ class Games3:
 
     def private3(self, pid, you):
         g, ph = self.g, self.phase
+        if ph == "geo_v":
+            you["region"] = g["gvotes"].get(pid)
         if ph in ("scale_q", "geo_q", "price_q"):
             you["guess"] = g["guesses"].get(pid)
         if ph == "hilo_q":
@@ -499,6 +556,9 @@ class Games3:
         num = m.get("v") if isinstance(m.get("v"), (int, float)) and not isinstance(m.get("v"), bool) and math.isfinite(m.get("v")) else None
         if ph == "scale_q" and t == "scale" and num and num > 0:
             g["guesses"][pid] = max(1, min(99999, round(num))) if g["kind"] == "many" else 10 ** max(g["lo"], min(g["hi"], math.log10(num)))
+            return True
+        if ph == "geo_v" and t == "region" and m.get("r") in REGIONS:
+            g["gvotes"][pid] = m["r"]
             return True
         if ph == "geo_q" and t == "geo" and num and num > 0:
             g["guesses"][pid] = 10 ** max(g["lo"], min(g["hi"], math.log10(num)))

@@ -11,7 +11,7 @@ import games4 as G4
 import voice as VC
 import profiles as PROF
 
-VERSION = "4.3"
+VERSION = "4.4"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -19,7 +19,7 @@ NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,14}$")
 AVATARS = ["🦊", "🐸", "🐼", "🦁", "🐙", "🦄", "🐵", "🐧", "🐯", "🐻", "🐨", "🦖", "🐷", "🐔", "🦉", "🐢", "👽", "🤖", "👻", "🎃", "🤠", "🧙", "🦸", "🧛"]
 COLORS = ["#ff4b3e", "#2468ff", "#19c37d", "#ffb800", "#00b8ff", "#ff7a1a", "#ff5fa2", "#12b5a3", "#8bd400", "#3b4252", "#c4562a", "#e8364f"]
 GAME_IDS = ("wave", "hot", "scale", "geo", "price", "hilo", "rush", "sketch", "fib", "mlt", "quip", "imp") + G4.GAMES4
-INPUT_PHASES = {"wave_clue", "wave_guess", "hot_q", "scale_q", "geo_q", "price_q", "hilo_q", "sketch_d", "sketch_w", "sketch_v", "fib_w", "fib_v", "mlt_q", "quip_w", "quip_v", "quip_fw", "quip_fv",
+INPUT_PHASES = {"wave_clue", "wave_guess", "hot_q", "scale_q", "geo_v", "geo_q", "price_q", "hilo_q", "sketch_d", "sketch_w", "sketch_v", "fib_w", "fib_v", "mlt_q", "quip_w", "quip_v", "quip_fw", "quip_fv",
                 "imp_talk", "imp_write", "imp_vote", "imp_guess", "vote"} | G4.INPUTS4
 PACE = {"relaxed": 1.4, "normal": 1.0, "fast": .7}
 LENGTH = {"short": .6, "normal": 1.0, "long": 1.5}

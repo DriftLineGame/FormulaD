@@ -226,5 +226,10 @@
  ],
  "i_geo": [
   "Welcome to Scale It, two point oh! Every country on Earth. One is locked at its real size. You stretch the other one to match. No numbers. No clues. And no, you cannot ask a map. The map has been lying to you."
+ ],
+ "geo_v": [
+  "Where in the world are we playing? Grab your phone and vote.",
+  "First, a group decision. The whole world, or just one continent? Vote now.",
+  "Pick a place, any place. Most votes wins."
  ]
 }

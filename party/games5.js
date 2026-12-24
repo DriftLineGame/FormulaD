@@ -1,13 +1,27 @@
 /* SCODE Party: Scale It 2.0. Every country in the world, at its true size and shape. No numbers, no clues, until the reveal. */
 'use strict';
-const Lands = shapeSet('countries.json?v=4.3');
+const Lands = shapeSet('countries.json?v=4.4');
+const Conts = shapeSet('continents.json?v=4.4');
+const REGION = { world:['The whole world', '#1f7ae0'], africa:['Africa', '#f59b14'], asia:['Asia', '#ef4056'], europe:['Europe', '#4353ff'], namerica:['North America', '#0fa896'], samerica:['South America', '#ec4899'], oceania:['Oceania', '#8a45e6'] };
 const G5 = (() => {
+  const pic = (k, w, h) => k === 'world' ? ic('geo') : Conts.fit(k, w, h, 'cont'), count = k => k === 'world' ? 197 : (Conts.get(k) || {}).n || '';
   const the = c => (c.the ? 'the ' : '') + esc(c.name), The = c => { const t = the(c); return t[0].toUpperCase() + t.slice(1); }, note = c => c.note ? `<small class="gnote">${esc(c.note)}</small>` : '';
   const tiny = c => c.note ? ` <em>(${esc(c.note)})</em>` : '';
   const km = a => `${a < 10 ? a : a.toLocaleString('en-CA')} km²`, off = (v, r) => { const q = v / r; return Math.abs(Math.log10(q)) < .009 ? 'Spot on' : q >= 2 ? `${q.toFixed(1)}× too big` : q > 1 ? `${Math.max(1, Math.round((q - 1) * 100))}% too big` : q > .5 ? `${Math.max(1, Math.round((1 - q) * 100))}% too small` : `${(1 / q).toFixed(1)}× too small`; };
   const ready = (c, redo) => { if(Lands.get(c.tgt.id)) return true; Lands.load().then(m => { if(m && S.phase.startsWith('geo_')) redo(); }); return false; };
+  /* the group picks where in the world */
+  function where(st, x, r){
+    const c = S.geo, VW = innerWidth; if(!Conts.get('asia')){ Conts.load().then(m => { if(m && /^geo_v/.test(S.phase)) x.redo(); }); }
+    st.innerHTML = `<div class="votescr where ${r ? 'done' : ''}"><h1 class="shout">${r ? (c.tie ? 'It\'s a tie! Drawing…' : esc(REGION[c.region][0]) + '!') : 'Where in the world?'}</h1><p class="sub">${r ? '&nbsp;' : 'Vote on your phone. Most votes wins!'}</p>
+      <div class="wheres">${Object.entries(REGION).map(([k, [n, col]], i) => { const who = r ? Object.keys(c.votes).filter(p => c.votes[p] === k && P(p)) : []; return `<div class="wcard sticker w-${k} ${r ? (c.tie ? (c.tied.includes(k) ? 'tied' : 'lose') : k === c.region ? 'win' : 'lose') : ''}" data-k="${k}" style="--c:${col};--i:${i}"><div class="wpic">${pic(k, VW * .15, VW * .078)}</div><b>${n}</b><small>${count(k)} countries</small>${who.length ? `<div class="wwho">${who.map(p => av(P(p))).join('')}</div>` : ''}</div>`; }).join('')}</div>
+      ${r ? '<div class="qrow"></div>' : `<div class="qrow">${x.timerHtml()}<div id="who"></div></div>`}</div>`;
+    if(!r){ x.update(st); return true; }
+    const win = () => { const w = st.querySelector(`[data-k="${c.region}"]`); st.querySelectorAll('.wcard').forEach(e => { e.classList.remove('hot', 'tied'); e.classList.add(e === w ? 'win' : 'lose'); }); w.classList.remove('lose'); st.querySelector('h1').textContent = REGION[c.region][0] + '!'; FX.at(w, 'burst', { n:36 }); window.Stage && Stage.punch(); };
+    if(!c.tie) x.later(600, win); else { const T = c.tied, n = 11 - (11 % T.length) + T.indexOf(c.region) + (T.length > 5 ? 0 : T.length); let t = 500; for(let i = 0; i <= n; i++){ t += 70 + i * i * 1.1; x.later(t, () => st.querySelectorAll('.wcard').forEach(e => e.classList.toggle('hot', e.dataset.k === T[i % T.length]))); } x.later(t + 350, win); }
+    return true;
+  }
   function tv(st, x){
-    const ph = S.phase; if(!ph.startsWith('geo_')) return false; const { head, later, timerHtml, update, row } = x, c = S.geo, VW = innerWidth, VH = innerHeight;
+    const ph = S.phase; if(!ph.startsWith('geo_')) return false; const { head, later, timerHtml, update, row } = x, c = S.geo, VW = innerWidth, VH = innerHeight; if(ph === 'geo_v' || ph === 'geo_vr') return where(st, x, ph === 'geo_vr');
     if(!ready(c, x.redo)){ st.innerHTML = `${head('')}<div class="qcard">Unrolling the map…</div>`; return true; }
     if(ph === 'geo_q'){
       const f = id => Lands.fit(id, VW * .23, VH * .3, id === c.ref.id ? 'c1 land' : 'c2 land');
@@ -28,6 +42,12 @@ const G5 = (() => {
     if(rows.some(p => c.pts[p.pid] >= 200)) later(3800 + ids.length * 200, () => FX.cannons(50)); later(5600 + ids.length * 200, () => { sc.classList.add('stack'); st.querySelector('.gfact').classList.add('on'); }); return true;
   }
   function phone(pb, x){
+    if(S.phase === 'geo_vr'){ const c = S.geo, mine = c.votes[me]; pb.innerHTML = `<div class="lookcard gnext"><div class="wpic ph" style="--c:${REGION[c.region][1]}">${pic(c.region, 150, 110)}</div><b>${REGION[c.region][0]}!</b><span>${c.tie ? 'It was a tie, so it was drawn at random.' : mine === c.region ? 'Your pick won!' : 'The group has spoken.'}</span></div>`; return true; }
+    if(S.phase === 'geo_v'){
+      if(!Conts.get('asia')) Conts.load().then(m => { if(m && S.phase === 'geo_v') x.redo(); });
+      const y = S.you || {}; pb.innerHTML = `<h2 class="center wtitle">Where in the world?</h2><div class="wlist">${Object.entries(REGION).map(([k, [n, col]]) => `<button data-r="${k}" class="w-${k} ${y.region === k ? 'sel' : ''}" style="--c:${col}"><span class="wpic">${pic(k, 92, 58)}</span><span><b>${n}</b><small>${count(k)} countries</small></span></button>`).join('')}</div>`;
+      pb.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { pb.querySelectorAll('[data-r]').forEach(e => e.classList.toggle('sel', e === b)); Net.send({ t:'region', r:b.dataset.r }); x.tap(); }); return true;
+    }
     if(S.phase !== 'geo_q') return false; const y = S.you || {}, { look, tap, mem } = x, c = S.geo; if(!ready(c, x.redo)){ pb.innerHTML = look('Unrolling the map…', ''); return true; }
     const T = Lands.get(c.tgt.id), Q = Lands.get(c.ref.id); let lv = y.guess != null ? Math.log10(y.guess) : mem.gv != null ? mem.gv : c.start;
     pb.innerHTML = `${kindBanner('geo', c.kind)}<p class="qsmall">Make <u>${the(c.tgt)}</u> its real size next to ${the(c.ref)}</p><div class="pscene2 geop" id="psc"><div id="pin"><div id="a1">${Lands.svg(Q.id, 1, 'c1 land')}</div><div id="a2">${Lands.svg(T.id, 1, 'c2 land')}</div></div><div class="gkey"><span class="k1"><i></i>${esc(c.ref.name)}${tiny(c.ref)}</span><span class="k2"><i></i>${esc(c.tgt.name)}${tiny(c.tgt)}</span></div></div>

@@ -12,7 +12,7 @@ const GAMES = {
   scale:{ name:'Scale It', icon:'📏', color:'#19c37d', bg:'#19c37d', blurb:'How big is it REALLY? Stretch it to real-life size.',
     rules:['Two things appear. One of them is a fixed size, like a car.', 'On your phone, stretch or shrink the other one until it matches its REAL size.', 'Every picture is truly to scale. Watch for HOW MANY rounds! The last round is double.'] },
   geo:{ name:'Scale It 2.0', icon:'🌍', color:'#5f9e14', bg:'#5f9e14', blurb:'Every country in the world. How big are they REALLY?',
-    rules:['Two countries show up. One is locked at its true size.', 'Pinch or slide the other one until it\'s the right size next to it. No numbers, no clues.', 'Then they get stacked, true to scale. Maps have been lying to you! The last round is double.'] },
+    rules:['First, vote: the whole world, or just one continent.', 'Two countries show up. One is locked. Pinch or slide the other until it\'s the right size. No numbers, no clues.', 'Then they get stacked, true to scale. Maps have been lying to you! The last round is double.'] },
   price:{ name:'Price Check', icon:'🏷️', color:'#203a9e', bg:'#203a9e', blurb:'Guess the price in Canadian dollars. Closest wins!',
     rules:['A product appears on the big screen.', 'Type your best guess in Canadian dollars. In CART rounds, guess the total of three things.', 'Closer means more points, plus +100 for closest WITHOUT going over. Real Canadian prices, with the source shown!'] },
   hilo:{ name:'Higher or Lower', icon:'↕️', color:'#0f8f6a', bg:'#0f8f6a', blurb:'Bigger? Pricier? Older? Faster? One miss and you\'re a ghost.',
@@ -167,9 +167,9 @@ function boot(){
   const h = location.hash.replace('#', '');
   setTimeout(() => $('#splash').classList.add('out'), 1100);
   setTimeout(() => $('#splash').remove(), 1700);
-  if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); Lands.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
+  if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); Lands.load(); Conts.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
   else if(h.startsWith('join/') || h.startsWith('play/')){ role = 'phone'; code = h.split('/')[1].toUpperCase(); document.body.className = 'phone'; Shapes.load(); FX.init(); const s = store.get('seat'); if(s && s.code === code) me = s.pid; Phone.render(); Server.find().then(() => Net.open()); }
-  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=4.3').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
+  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=4.4').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
   else home();
 }
 function home(){
@@ -205,7 +205,7 @@ const TV = (() => {
     $('#app').addEventListener('click', e => { const el = e.target.closest('[data-who]'); if(el) kickCard(el.dataset.who); });
     addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
       if(e.code === 'Escape') $('#modal').hidden = true; else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
-    if(!qs.has('no3d')) import('./worlds.js?v=4.3').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
+    if(!qs.has('no3d')) import('./worlds.js?v=4.4').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
   }
   const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
   const full = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
@@ -229,7 +229,7 @@ const TV = (() => {
   let reel = null, showPh = '', seen = [];
   function showcase(){
     if(reel || !S) return; showPh = S.phase; seen = S.players.map(p => p.pid); reel = {}; $('#modal').hidden = true;
-    import('./showcase.js?v=4.3').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
+    import('./showcase.js?v=4.4').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
   }
   function showTick(){ if(!reel || !reel.running) return; if(S.phase !== showPh) return reel.stop(); S.players.forEach(p => { if(!seen.includes(p.pid)){ seen.push(p.pid); reel.joined(`${av(p, '', 'happy')}<span>${esc(p.name)} is in!</span>`); } }); }
   function host(){
@@ -270,7 +270,7 @@ const TV = (() => {
     if(l <= 5 && l !== lastT && l > 0 && /_q$|_w$|_v$|_vote$|_fw$|_fv$|guess$|_clue$/.test(S.phase)){ lastT = l; const r = $('#tring'); r && FX.at(r, 'ring', '#ff3b4e', 9); }
   }
   const pills = (ids, cls = 'done') => `<div class="pills">${S.players.filter(p => !p.late && !p.gone).map(p => `<span data-who="${p.pid}" class="pill ${ids.includes(p.pid) ? cls : ''}">${av(p)}<b>${esc(p.name)}</b></span>`).join('')}</div>`;
-  function head(title, sub = ''){ const g = GAMES[S.game]; return `<div class="ghead"><span class="gtag" style="--c:${g ? g.color : '#fff'}">${g ? ic(S.game) + g.name : ''}${S.rounds ? ` · ${Math.min(S.round, S.rounds)}/${S.rounds}` : ''}</span>${title ? `<h2>${title}</h2>` : ''}${sub}</div>`; }
+  function head(title, sub = ''){ const g = GAMES[S.game]; return `<div class="ghead"><span class="gtag" style="--c:${g ? g.color : '#fff'}">${g ? ic(S.game) + g.name : ''}${S.game === 'geo' && S.geo && S.geo.region ? ' · ' + (S.geo.region === 'world' ? 'World' : REGION[S.geo.region][0]) : ''}${S.rounds ? ` · ${Math.min(S.round, S.rounds)}/${S.rounds}` : ''}</span>${title ? `<h2>${title}</h2>` : ''}${sub}</div>`; }
 
   const row = (p, info, pts, bull, cls = '', extra = '') => `<div class="wrow ${cls}" data-pid="${p.pid}" style="--c:${p.color}">${av(p, '', pts > 0 ? 'happy' : 'sad')}<b>${esc(p.name)}</b><small>${info}</small>${extra}<span class="${bull ? 'bull' : ''}">${pts ? '+' + pts : 'miss'}</span></div>`;
   function show(pid){ const r = document.querySelector(`.wrow[data-pid="${pid}"]`); if(!r) return; r.classList.add('in'); if(r.querySelector('.bull')) later(260, () => FX.at(r.querySelector('.bull'), 'burst', { n:12, power:.7, r:7 })); }
