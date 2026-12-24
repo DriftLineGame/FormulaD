@@ -11,7 +11,7 @@ import games4 as G4
 import voice as VC
 import profiles as PROF
 
-VERSION = "5.0"
+VERSION = "5.1"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -1123,7 +1123,7 @@ async def handle(ws, me, m, ip):
             if m.get("cut"):
                 room.deadline = min(room.deadline, now + ms)
             else:
-                add = min(now + ms - room.deadline, 9 - room.stretch[1])
+                add = min(now + ms - room.deadline, 14 - room.stretch[1])
                 if add > 0.05:
                     room.deadline += add
                     room.stretch[1] += add

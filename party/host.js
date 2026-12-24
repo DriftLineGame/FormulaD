@@ -5,15 +5,15 @@ const Host = (() => {
   let have = null, L = {}, V = {}, q = [], cur = null, vol = +(store.get('hostvol') ?? .9), last = '', used = {}, seen = store.get('montyseen', []) || [], base = {}, streak = {}, cold = {}, lead = null, names = null, alive = null, slowEp = -1, fastEp = -1, hurryEp = -1, lastTalk = Date.now(), idles = 0, facts = {}, wasPaused = false, callT = 0, recent = [], told = {}; const said = [];
   const key = s => { let h = 2166136261; const b = new TextEncoder().encode(s); for(const c of b) h = Math.imul(h ^ c, 16777619) >>> 0; return h.toString(16).padStart(8, '0') + (b.length & 0xfff).toString(16).padStart(3, '0'); };
   const pick = a => a[Math.random() * a.length | 0], chance = p => Math.random() < p, nm = pid => (P(pid) || {}).name || '';
-  async function load(){ face(); const g = f => fetch(`voice/${f}.json?v=5.0`).then(r => r.json()); try{ const [a, b, c] = await Promise.all([g('have'), g('lines'), g('live')]); have = new Set(a); L = b; V = c; }catch(e){ have = new Set(); } }
-  const url = (t, keep) => have.has(key(t)) ? `voice/${key(t)}.ogg?v=5` : S && S.voice && store.get('host') ? `${Server.base}/say?room=${S.code}&k=${store.get('host').key}${keep ? '' : '&e=' + S.ep}&t=${encodeURIComponent(t)}` : null;
+  async function load(){ face(); const g = f => fetch(`voice/${f}.json?v=5.1`).then(r => r.json()); try{ const [a, b, c] = await Promise.all([g('have'), g('lines'), g('live')]); have = new Set(a); L = b; V = c; }catch(e){ have = new Set(); } }
+  const url = (t, keep) => have.has(key(t)) ? `voice/${key(t)}.ogg?v=5.1` : S && S.voice && store.get('host') ? `${Server.base}/say?room=${S.code}&k=${store.get('host').key}${keep ? '' : '&e=' + S.ep}&t=${encodeURIComponent(t)}` : null;
 
   /* ------------------------------------------------------------ talking
      say('moment') plays one of the recorded lines, say('any text') reads it. o: { due: ms from now, cap: show the words, keep: survive a new screen, cut: stop everything else, then: sound when he's done, end: call when done } */
   function say(k, o = {}){
     if(!have || vol <= 0 || role !== 'tv') return false; let t = k, cap = o.cap; if(L[k]){ const u = used[k] || [], l = L[k].filter(x => !u.includes(x)); t = pick(l.length ? l : L[k]); used[k] = [t, ...u].slice(0, Math.max(1, L[k].length - 2)); if(cap === undefined) cap = true; }
     const u = url(t, o.keep); if(!u) return false; if(o.cut){ q = []; stop(); }
-    const it = { txt:t, b:null, due:Date.now() + (o.due || 0), ttl:o.fresh ? 2600 : 8000, ep:S && S.ep, keep:o.keep, cap:cap ? t : '', then:o.then, end:o.end, prio:o.prio || 0 }; q.push(it); if(o.back) setTimeout(() => { if(it.b === null && cur !== it){ it.b = 0; if(S && S.ep === it.ep && !cur) say(o.back); } }, (o.due || 0) + 2800);
+    const it = { txt:t, b:null, due:Date.now() + (o.due || 0), ttl:o.fresh ? 2600 : o.keep ? 20000 : 12000, ep:S && S.ep, keep:o.keep, cap:cap ? t : '', then:o.then, end:o.end, prio:o.prio || 0 }; q.push(it); if(o.back) setTimeout(() => { if(it.b === null && cur !== it){ it.b = 0; if(S && S.ep === it.ep && !cur) say(o.back); } }, (o.due || 0) + 2800);
     fetch(u).then(r => r.status === 200 ? r.arrayBuffer() : null).then(a => a && Snd.voice ? Snd.ctx.decodeAudioData(a) : null).then(b => { it.b = b || 0; next(); }).catch(() => { it.b = 0; next(); }); setTimeout(next, (o.due || 0) + 20); return true;
   }
   function next(){
@@ -25,7 +25,7 @@ const Host = (() => {
   /* he's done and everybody has seen the result: get on with the show */
   function wrap(){ if(S && S.deadline && phEp === S.ep && /(_r|_gr|_br|_break)$/.test(S.phase) && S.phase !== 'vote_r'){ const need = Math.max(1900, phAt + Phone.revealMs() + 5200 - Date.now()); if(S.deadline - Date.now() - clockOff > need + 600) Net.send({ t:'pace', cut:1, ms:need }); } }
   /* a reveal never cuts him off: ask the server for the few seconds he needs */
-  function room(ms){ if(S && S.deadline && /(_r|_gr|_fr|_br|_vr|^scores|_i|_break)$/.test(S.phase)){ const l = S.deadline - Date.now() - clockOff; if(l < ms + 700) Net.send({ t:'pace', ms:Math.round(ms + 900) }); } }
+  function room(ms){ if(S && S.deadline && /(_r|_gr|_fr|_br|_vr|^scores|^intro|_i|_break)$/.test(S.phase)){ const l = S.deadline - Date.now() - clockOff; if(l < ms + 700) Net.send({ t:'pace', ms:Math.round(ms + 900) }); } }
   /* a line with names in it. Never repeats one until the others are used up, even on another night */
   function live(cat, d = {}, o = {}){
     if(!S || !S.voice || vol <= 0) return false; let l = V[cat]; if(l && !Array.isArray(l)) l = l[d.k]; if(!l) return false; const fresh = l.filter(x => !seen.includes(key(x))), t = pick(fresh.length ? fresh : l);
