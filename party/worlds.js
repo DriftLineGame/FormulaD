@@ -1,7 +1,7 @@
 /* SCODE Party worlds (TV): every game plays inside its own 3D set. Same interface as the old stage: init, set, punch, stop, resume.
    Sets are built when a game starts and thrown away afterwards. The middle of the picture stays calm so the cards on top are easy to read. */
-import { T, PROPS, mesh, ext, gloss, at, grp, rbox, tube, starShape, wedge, poly } from './props3d.js?v=5.2';
-import { Kit as K } from './showcase.js?v=5.2';
+import { T, PROPS, mesh, ext, gloss, at, grp, rbox, tube, starShape, wedge, poly } from './props3d.js?v=6.0';
+import { Kit as K } from './showcase.js?v=6.0';
 const { std, cyl, word, bulbs, ringPts, beam, buddy, pose, spring, hash, clamp, mix, io } = K, PI = Math.PI, TAU = PI * 2, INK = 0x16131f, GOLD = 0xffc62e, CREAM = 0xfff6e2;
 let R, scene, cam, key, fill, W = null, cur = '', pod = null, hero = null, t0 = 0, last = 0, running = true, level = 0, avg = 16, cnt = 0, base = 16.7, kick = 0, ready = null, mode = '', veil = 0, S2 = {}, conf = null, confT = -99;
 const box = (w, h, d, c, x = 0, y = 0, z = 0) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), typeof c === 'number' ? std(c, .5) : c); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };
@@ -18,7 +18,7 @@ const rng = (n, f) => Array.from({ length:n }, (_, i) => f(i));
 /* ------------------------------------------------------------------ THE SCODE STAGE
    The same small studio for every game, recoloured: embossed wallpaper made from the game's icon, a round window of light, a polished floor,
    one character on the left and the game's prop on the right, each on a lit plinth. A few soft shapes hang behind. The middle stays clear. */
-const CAST = { lobby:[2, 0xffc21a, null], wave:[1, 0xffc21a, 'wave'], hot:[3, 0xffc21a, 'hot'], scale:[2, 0xff7547, 'scale'], geo:[5, 0xff8a1f, 'geo'], price:[4, 0xff5fa2, 'price'], hilo:[0, 0xffc21a, 'hilo'], rush:[6, 0x38c6ff, 'rush'], sketch:[3, 0x4353ff, 'sketch'], fib:[5, 0xffc21a, 'fib'], mlt:[7, 0x4353ff, 'mlt'], quip:[4, 0x4353ff, 'quip'], imp:[8, 0xff5a4e, 'imp'], an:[9, 0xffc21a, 'an'], pl:[1, 0x38d9a9, 'pl'], ms:[6, 0xffc21a, 'ms'], gold:[2, 0x4353ff, null], lm:null, so:null };
+const CAST = { lobby:[2, 0xffc21a, null], wave:[1, 0xffc21a, 'wave'], hot:[3, 0xffc21a, 'hot'], scale:[2, 0xff7547, 'scale'], geo:[5, 0xff8a1f, 'geo'], price:[4, 0xff5fa2, 'price'], hilo:[0, 0xffc21a, 'hilo'], rush:[6, 0x38c6ff, 'rush'], sketch:[3, 0x4353ff, 'sketch'], fib:[5, 0xffc21a, 'fib'], mlt:[7, 0x4353ff, 'mlt'], quip:[4, 0x4353ff, 'quip'], imp:[8, 0xff5a4e, 'imp'], an:[9, 0xffc21a, 'an'], pl:[1, 0x38d9a9, 'pl'], ms:[6, 0xffc21a, 'ms'], cap:[4, 0xffc21a, 'cap'], meme:[2, 0x8d5bff, 'meme'], gold:[2, 0x4353ff, null], lm:null, so:null };
 const FY = -.62, lift = (c, k) => new T.Color(c).lerp(new T.Color(0xffffff), k), sink = (c, k) => new T.Color(c).lerp(new T.Color(0x12063a), k), tint = (c, k) => { const h = {}, q = new T.Color(c).getHSL(h, T.SRGBColorSpace); return new T.Color().setHSL((h.h + (h.h > .1 && h.h < .6 ? -.012 : .008) + 1) % 1, Math.min(1, h.s * 1.04), clamp(h.l + k * (1 - h.l), .05, .95), T.SRGBColorSpace); }, shade = (c, k) => { const h = {}; new T.Color(c).getHSL(h, T.SRGBColorSpace); return new T.Color().setHSL(h.h, h.s * .8, h.l * (1 - k), T.SRGBColorSpace); }, hx = c => '#' + new T.Color(c).getHexString();
 const flatMat = (o = {}) => new T.MeshBasicMaterial(Object.assign({ toneMapped:false, fog:false }, o));
 function canvasTex(w, h, fill){ const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = fill; g.fillRect(0, 0, w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; }

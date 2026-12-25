@@ -8,19 +8,20 @@ import prompts3 as P3
 import math
 import games3 as G3
 import games4 as G4
+import games6 as G6
 import voice as VC
 import profiles as PROF
 
-VERSION = "5.2"
+VERSION = "6.0"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,14}$")
 AVATARS = ["🦊", "🐸", "🐼", "🦁", "🐙", "🦄", "🐵", "🐧", "🐯", "🐻", "🐨", "🦖", "🐷", "🐔", "🦉", "🐢", "👽", "🤖", "👻", "🎃", "🤠", "🧙", "🦸", "🧛"]
 COLORS = ["#ff4b3e", "#2468ff", "#19c37d", "#ffb800", "#00b8ff", "#ff7a1a", "#ff5fa2", "#12b5a3", "#8bd400", "#3b4252", "#c4562a", "#e8364f"]
-GAME_IDS = ("wave", "hot", "scale", "geo", "price", "hilo", "rush", "sketch", "fib", "mlt", "quip", "imp") + G4.GAMES4
+GAME_IDS = ("wave", "hot", "scale", "geo", "price", "hilo", "rush", "sketch", "fib", "mlt", "quip", "imp") + G6.GAMES6 + G4.GAMES4
 INPUT_PHASES = {"wave_clue", "wave_guess", "hot_q", "scale_q", "geo_v", "geo_q", "price_q", "hilo_q", "sketch_d", "sketch_w", "sketch_v", "fib_w", "fib_v", "mlt_q", "quip_w", "quip_v", "quip_fw", "quip_fv",
-                "imp_talk", "imp_write", "imp_vote", "imp_guess", "vote"} | G4.INPUTS4
+                "imp_talk", "imp_write", "imp_vote", "imp_guess", "vote"} | G4.INPUTS4 | G6.INPUTS6
 PACE = {"relaxed": 1.4, "normal": 1.0, "fast": .7}
 LENGTH = {"short": .6, "normal": 1.0, "long": 1.5}
 PHOTOS = {}
@@ -69,7 +70,7 @@ def clean_text(s, n=80):
     return re.sub(r"[<>]", "", s)
 
 
-class Room(G3.Games3, G4.Games4):
+class Room(G3.Games3, G4.Games4, G6.Games6):
     def __init__(self):
         self.code = "".join(random.choice("BCDFGHJKLMNPQRSTVWXZ") for _ in range(4))
         while self.code in ROOMS:
@@ -211,6 +212,8 @@ class Room(G3.Games3, G4.Games4):
             self.g["kinds"] = ["normal"] + mid + ["double"]
         elif game in G4.GAMES4:
             self.start4(game)
+        elif game in G6.GAMES6:
+            self.start6(game)
         self.resize()
         self.levelups = []
         self.set_phase("intro", 26 if game == "hot" else 17)
@@ -218,7 +221,7 @@ class Room(G3.Games3, G4.Games4):
     def resize(self):
         """short / long games: fewer or more rounds, keeping the opener and the big finish"""
         f, g = LENGTH[self.cfg["len"]], self.g
-        if f == 1 or self.game in ("quip", "sketch") + G4.GAMES4:
+        if f == 1 or self.game in ("quip", "sketch") + G4.GAMES4 + G6.GAMES6:
             return
         n = max(3, round(g["rounds"] * f))
         for k in ("kinds", "twists"):
@@ -304,7 +307,7 @@ class Room(G3.Games3, G4.Games4):
                 ("sweeps", "Clean Sweeper", "🧹", "clean sweeps"), ("spicy", "Hot Head", "🌶️", "spiciest takes"),
                 ("scales", "Eagle Eye", "📏", "spot-on scale guesses"), ("geos", "World Traveller", "🌍", "countries sized perfectly"), ("prices", "Bargain Hunter", "🏷️", "spot-on prices"),
                 ("rushwins", "Lightning Hands", "⚡", "mini-game wins"), ("artist", "Picasso", "🎨", "drawings guessed right"), ("laststand", "Last One Standing", "🏔️", "survivor wins"),
-                ("debates", "Silver Tongue", "🗣️", "debates won"), ("sorted", "Sorting Machine", "🗂️", "words sorted"), ("champs", "Fashion Icon", "👕", "champion shirts")]
+                ("debates", "Silver Tongue", "🗣️", "debates won"), ("memes", "Meme Lord", "🐸", "memes that won"), ("sorted", "Sorting Machine", "🗂️", "words sorted"), ("champs", "Fashion Icon", "👕", "champion shirts")]
         out = []
         for key, title, icon, unit in defs:
             best = max(((self.stats.get(p, {}).get(key, 0), p) for p in self.active()), default=(0, None))
@@ -802,7 +805,7 @@ class Room(G3.Games3, G4.Games4):
             return self.fib_inputs_done()
         if self.game == "hot":
             return self.hot_inputs_done()
-        if self.game in ("scale", "geo", "price", "hilo", "rush", "sketch") + G4.GAMES4:
+        if self.game in ("scale", "geo", "price", "hilo", "rush", "sketch") + G4.GAMES4 + G6.GAMES6:
             return getattr(self, f"{self.game}_inputs_done")()
         return False
 
@@ -879,6 +882,7 @@ class Room(G3.Games3, G4.Games4):
             st["hot"] = h
         self.public3(st)
         self.public4(st)
+        self.public6(st)
         if self.game == "fib" and ph.startswith("fib_"):
             f = dict(about=g["about"], fact=g["fact"], mult=g["mult"], kind=g["kind"], done=sorted(g["lies"]))
             if ph in ("fib_v", "fib_r"):
@@ -943,6 +947,8 @@ class Room(G3.Games3, G4.Games4):
             self.private3(pid, you)
         if self.game in G4.GAMES4:
             self.private4(pid, you)
+        if self.game in G6.GAMES6:
+            self.private6(pid, you)
         if self.game == "fib" and ph in ("fib_w", "fib_v"):
             you["lie"] = g["lies"].get(pid)
             if ph == "fib_v":
@@ -1233,7 +1239,7 @@ async def handle(ws, me, m, ip):
         return await broadcast(room)
     if t == "react":
         e = str(m.get("e") or "")
-        if e in REACTIONS and time.time() - p.get("reacted", 0) > 0.9:
+        if e in REACTIONS and time.time() - p.get("reacted", 0) > (0.28 if ph in ("cap_p", "meme_s", "cap_s") else 0.9):
             p["reacted"] = time.time()
             for w, info in list(room.socks.items()):
                 if info.get("role") == "host":
@@ -1331,6 +1337,8 @@ async def handle(ws, me, m, ip):
             return await send(ws, t="error", msg=r)
         changed = r is True
         await flush_out(room)
+    elif room.game in G6.GAMES6:
+        changed = room.input6(pid, t, m, clean_text) is True
     elif ph == "fib_w" and t == "lie":
         text = clean_text(m.get("text"), 40)
         if text:
@@ -1450,7 +1458,7 @@ async def ticker():
             try:
                 if t - room.touched > 5 * 3600:
                     ROOMS.pop(code, None)
-                    for d in (PHOTOS, G3.DRAWINGS):
+                    for d in (PHOTOS, G3.DRAWINGS, G6.PICS):
                         for k in [k for k in d if k[0] == code]:
                             d.pop(k, None)
                     continue
@@ -1476,6 +1484,40 @@ async def photo(request):
         return web.Response(status=404)
     return web.Response(body=raw, content_type="image/jpeg", headers=dict({"Cache-Control": "public, max-age=86400", "Vary": "Origin"},
                         **({"Access-Control-Allow-Origin": request.headers["Origin"]} if request.headers.get("Origin") in ALLOWED_ORIGINS else {})))
+
+
+async def pic_in(request):
+    """a photo or finished meme from a phone. Sent as text/plain so browsers skip the extra permission round trip."""
+    o = request.headers.get("Origin", "")
+    h = {"Access-Control-Allow-Origin": o} if o in ALLOWED_ORIGINS else {}
+    room = ROOMS.get(request.match_info["code"].upper())
+    p = room.players.get(request.match_info["pid"]) if room else None
+    ip = request.headers.get("CF-Connecting-IP") or request.remote or "?"
+    if (o and o not in ALLOWED_ORIGINS) or not p or p["gone"] or not secrets.compare_digest(str(request.query.get("k", "")), p["key"]) or not rate_ok(ip + "|pic", 90):
+        return web.Response(status=403, headers=h)
+    raw = await request.read()
+    if raw[:3] != b"\xff\xd8\xff" or len(raw) > 900000:
+        return web.Response(status=415, headers=h)
+    n = str(request.query.get("n", ""))[:20]                    # the phone repeats an upload it isn't sure about: never count it twice
+    got = p.setdefault("pics", [])
+    if n and n in got:
+        return web.Response(text="ok", headers=h)
+    ok = room.take_pic(p["pid"], raw)
+    if ok:
+        got.append(n)
+        del got[:-20]
+        await broadcast(room)
+    return web.Response(status=200 if ok else 409, text="ok" if ok else "late", headers=h)
+
+
+async def pic_out(request):
+    raw = G6.PICS.get((request.match_info["code"].upper(), request.match_info["id"]))
+    if not raw:
+        return web.Response(status=404)
+    h = {"Cache-Control": "private, max-age=7200", "X-Content-Type-Options": "nosniff"}
+    if request.headers.get("Origin") in ALLOWED_ORIGINS:
+        h["Access-Control-Allow-Origin"] = request.headers["Origin"]
+    return web.Response(body=raw, content_type="image/jpeg", headers=h)
 
 
 async def drawing(request):
@@ -1518,6 +1560,8 @@ async def main():
     app.router.add_get("/photo/{code}/{pid}", photo)
     app.router.add_get("/draw/{code}/{pid}", drawing)
     app.router.add_get("/say", say)
+    app.router.add_post("/pic/{code}/{pid}", pic_in)
+    app.router.add_get("/pic/{code}/{id}", pic_out)
     app.router.add_get("/", health)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()

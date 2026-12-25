@@ -5,7 +5,7 @@ const Host = (() => {
   let have = null, L = {}, V = {}, q = [], cur = null, vol = +(store.get('hostvol') ?? .9), last = '', used = {}, seen = store.get('montyseen', []) || [], base = {}, streak = {}, cold = {}, lead = null, names = null, alive = null, slowEp = -1, fastEp = -1, hurryEp = -1, lastTalk = Date.now(), idles = 0, facts = {}, wasPaused = false, callT = 0, recent = [], told = {}; const said = [];
   const key = s => { let h = 2166136261; const b = new TextEncoder().encode(s); for(const c of b) h = Math.imul(h ^ c, 16777619) >>> 0; return h.toString(16).padStart(8, '0') + (b.length & 0xfff).toString(16).padStart(3, '0'); };
   const pick = a => a[Math.random() * a.length | 0], chance = p => Math.random() < p, nm = pid => (P(pid) || {}).name || '';
-  async function load(){ face(); const g = f => fetch(`voice/${f}.json?v=5.2`).then(r => r.json()); try{ const [a, b, c] = await Promise.all([g('have'), g('lines'), g('live')]); have = new Set(a); L = b; V = c; }catch(e){ have = new Set(); } }
+  async function load(){ face(); const g = f => fetch(`voice/${f}.json?v=6.0`).then(r => r.json()); try{ const [a, b, c] = await Promise.all([g('have'), g('lines'), g('live')]); have = new Set(a); L = b; V = c; }catch(e){ have = new Set(); } }
   const url = (t, keep) => have.has(key(t)) ? `voice/${key(t)}.ogg?v=5.1` : S && S.voice && store.get('host') ? `${Server.base}/say?room=${S.code}&k=${store.get('host').key}${keep ? '' : '&e=' + S.ep}&t=${encodeURIComponent(t)}` : null;
 
   /* ------------------------------------------------------------ talking
@@ -51,7 +51,7 @@ const Host = (() => {
   /* ------------------------------------------------------------ sounds for each screen */
   const pts = o => Object.values(o || {}), T = () => Phone.revealMs(), after = (ms, id, fn) => setTimeout(() => { if(S && S.phase + S.ep === id) fn(); }, ms);
   function sound(ph, id){
-    const at = (ms, n, o) => after(ms, id, () => Snd.play(n, o)), dbl = S.rounds && S.round === S.rounds && S.rounds > 1; if(!/^(quip_v|quip_r)$/.test(ph)) Snd.quiet();
+    const at = (ms, n, o) => after(ms, id, () => Snd.play(n, o)), dbl = S.rounds && S.round === S.rounds && S.rounds > 1; if(!/^(quip_v|quip_r)$/.test(ph)) Snd.quiet(); if(G6.sounds(ph, at, Snd.drum, (ms, fn) => after(ms, id, fn))) return;
     const end = (t, p) => { const v = pts(p), hit = v.some(x => x >= 200), none = v.length && !v.some(x => x > 0); Snd.drum(t - 120, null); at(t - 120, none ? (chance(.4) ? 'crickets' : 'sad') : hit ? 'tada' : 'hit2', none ? { g:.8 } : {}); if(!none) at(t + 130, hit ? 'cheer' : 'clap', { g:hit ? .9 : .7 }); };
     if(ph === 'intro') return at(120, 'theme'); if(ph === 'vote' || ph === 'geo_v') return at(200, 'spin'); if(ph === 'vote_r') return Snd.drum(620, 'tada'); if(ph === 'geo_vr') return Snd.drum(S.geo.tie ? 3000 : 600, 'tada');
     if(ph === 'scores'){ at(500, 'clap'); return void at(2450, 'tada'); } if(ph === 'podium'){ Snd.drum(2900, null); at(2850, 'win'); return void at(9800, 'ovation', { g:.7 }); }
@@ -76,6 +76,7 @@ const Host = (() => {
     const dbl = S.rounds && S.round === S.rounds && S.rounds > 1, c = k => (dbl ? 1300 : 0) + k;
     if(ph === 'lobby' || ph === 'menu'){ streak = {}; cold = {}; return snap(ph); }
     if(ph === 'intro'){ const again = (S.played || []).includes(S.game), done = () => S && S.phase + S.ep === id && !S.paused && Net.send({ t:'pace', cut:1, ms:again ? 1200 : 2200 }); say(again ? 'again' : 'i_' + S.game, { due:1500, cut:1, end:done, cap:false }); lead = null; streak = {}; cold = {}; alive = null; told = {}; return snap(ph); }
+    if(/^(cap|meme)_/.test(ph)) return snap(ph);          /* photo games: the pictures do the talking */
     if(ph === 'vote_r') return void say(`${GAMES[S.vote.winner].name}!`, { due:800 }); if(ph === 'geo_vr') return void say(`${REGION[S.geo.region][0]} it is!`, { due:S.geo.tie ? 3300 : 800 });
     if(ph === 'scores'){ say('scores', { due:500 }); const w = (S.winners || []).filter(P), g = GAMES[S.game] ? GAMES[S.game].name.replace('2.0', 'two point oh') : 'it'; if(w.length === 1) live('winner', { n:nm(w[0]), g }, { due:2700 }); else if(w.length > 1) live('winners', { n:nm(w[0]), m:nm(w[1]) }, { due:2700 }); const h = people(), lo = h.length > 2 && [...h].sort((a, b) => a.last - b.last)[0]; if(lo && w.length && !w.includes(lo.pid) && chance(.75)) live('loser', { n:lo.name }, { due:6200, then:chance(.4) ? 'sad' : 'laugh2' }); return; }
     if(ph === 'podium'){ const t = [...S.players].sort((a, b) => b.score - a.score)[0]; say('podium', { due:200, keep:1, cut:1 }); if(t && t.score) live('night', { n:t.name, k:t.score }, { due:3600, keep:1, then:'ovation' }); (S.awards || []).slice(0, 3).forEach((a, i) => P(a.pid) && live('trophy', { x:a.title, n:nm(a.pid) }, { due:9000 + i * 2600, keep:1, then:'clap' })); say('bye', { due:19000, keep:1 }); return; }

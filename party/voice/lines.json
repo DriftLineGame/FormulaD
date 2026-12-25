@@ -2,7 +2,6 @@
  "welcome": [
   "Welcome, welcome, welcome to SCODE Party! I'm your host, Monty Kazoo! Scan that code, grab a face, and get in here!",
   "Good evening, party people! I'm Monty Kazoo, and I live inside your television! It's roomy! Scan the code!",
-  "Hello, living room! Monty Kazoo here! We've got seventeen games, one couch, and absolutely no insurance! Let's go!",
   "It's game night! I'm Monty Kazoo! Tonight's prize budget is eleven dollars, and I already spent nine of it on this moustache!"
  ],
  "idle": [
@@ -410,5 +409,11 @@
   "Hold on! I've got gossip! Real, fresh, homemade gossip!",
   "This next fact comes straight from the couch!",
   "Uh oh! Somebody in this room told me something! And I have a very big mouth!"
+ ],
+ "i_cap": [
+  "Caption This. Show us a photo, write the truth, and see who falls for the lies."
+ ],
+ "i_meme": [
+  "Meme Deck. Make two memes from your own photos. Then we play them like cards."
  ]
 }

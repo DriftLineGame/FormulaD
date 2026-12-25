@@ -170,7 +170,7 @@ function boot(){
   setTimeout(() => $('#splash').remove(), 1700);
   if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); Lands.load(); Conts.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
   else if(h.startsWith('join/') || h.startsWith('play/')){ role = 'phone'; code = h.split('/')[1].toUpperCase(); document.body.className = 'phone'; Shapes.load(); FX.init(); const s = store.get('seat'); if(s && s.code === code) me = s.pid; Phone.render(); Server.find().then(() => Net.open()); }
-  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=5.2').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
+  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=6.0').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
   else home();
 }
 function home(){
@@ -206,7 +206,7 @@ const TV = (() => {
     $('#app').addEventListener('click', e => { const el = e.target.closest('[data-who]'); if(el) kickCard(el.dataset.who); });
     addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
       if(e.code === 'Escape') $('#modal').hidden = true; else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
-    if(!qs.has('no3d')) import('./worlds.js?v=5.2').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
+    if(!qs.has('no3d')) import('./worlds.js?v=6.0').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
   }
   const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
   const full = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
@@ -230,7 +230,7 @@ const TV = (() => {
   let reel = null, showPh = '', seen = [];
   function showcase(){
     if(reel || !S) return; showPh = S.phase; seen = S.players.map(p => p.pid); reel = {}; $('#modal').hidden = true;
-    import('./showcase.js?v=5.2').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
+    import('./showcase.js?v=6.0').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
   }
   function showTick(){ if(!reel || !reel.running) return; if(S.phase !== showPh) return reel.stop(); S.players.forEach(p => { if(!seen.includes(p.pid)){ seen.push(p.pid); reel.joined(`${av(p, '', 'happy')}<span>${esc(p.name)} is in!</span>`); } }); }
   function host(){
@@ -269,7 +269,7 @@ const TV = (() => {
     const ring = $('#tring'); if(ring) ring.classList.toggle('hot', l <= 5);
     if(S.paused) return;
     if(l <= 5 && l !== lastT && l > 0 && /^(so_p|rush_p)$/.test(S.phase)) { lastT = l; Snd.play(l % 2 ? 'tick' : 'tock'); }
-    if(l <= 5 && l !== lastT && l > 0 && /_q$|_w$|_v$|_vote$|_fw$|_fv$|guess$|_clue$/.test(S.phase)){ lastT = l; Snd.play(l % 2 ? 'tick' : 'tock'); const r = $('#tring'); r && FX.at(r, 'ring', '#ff3b4e', 9); }
+    if(l <= 5 && l !== lastT && l > 0 && /_q$|_w$|_v$|_vote$|_fw$|_fv$|guess$|_clue$|^cap_p$|^meme_[mcj]$/.test(S.phase)){ lastT = l; Snd.play(l % 2 ? 'tick' : 'tock'); const r = $('#tring'); r && FX.at(r, 'ring', '#ff3b4e', 9); }
   }
   const pills = (ids, cls = 'done') => `<div class="pills">${S.players.filter(p => !p.late && !p.gone).map(p => `<span data-who="${p.pid}" class="pill ${ids.includes(p.pid) ? cls : ''}">${av(p)}<b>${esc(p.name)}</b></span>`).join('')}</div>`;
   function head(title, sub = ''){ const g = GAMES[S.game]; return `<div class="ghead"><span class="gtag" style="--c:${g ? g.color : '#fff'}">${g ? ic(S.game) + g.name : ''}${S.game === 'geo' && S.geo && S.geo.region ? ' · ' + (S.geo.region === 'world' ? 'World' : REGION[S.geo.region][0]) : ''}${S.rounds ? ` · ${Math.min(S.round, S.rounds)}/${S.rounds}` : ''}</span>${title ? `<h2>${title}</h2>` : ''}${sub}</div>`; }
@@ -279,7 +279,7 @@ const TV = (() => {
   const ctx = () => ({ head, later, timerHtml, update, row, show, redo:() => { shown = ''; render(); } });
   function enter(st){
     const ph = S.phase, g = GAMES[S.game];
-    if(G5.tv(st, ctx()) || G4.tv(st, ctx()) || G3.tv(st, ctx())) return;
+    if(G6.tv(st, ctx()) || G5.tv(st, ctx()) || G4.tv(st, ctx()) || G3.tv(st, ctx())) return;
     if(ph === 'lobby' || ph === 'menu'){
       const url = joinUrl();
       const sorted = [...S.players].sort((a, b) => b.score - a.score);
@@ -288,7 +288,7 @@ const TV = (() => {
           <div class="joinbox sticker"><div id="qr" class="qr"></div><div><span>Join on your phone</span><b class="bigcode">${S.code}</b><small>${esc(url.replace(/^https?:\/\//, ''))}</small></div></div>
           <div class="nightbar sticker ${S.night ? 'on' : ''}"><button id="nightbtn"><i></i></button><div><b>Party Night ${S.night ? 'ON' : 'OFF'}</b><small>${S.night ? 'After every game, phones vote on the next one.' : 'Turn on to let phones vote on each next game.'}</small></div>
             <button class="btn vote" id="votebtn">Let the phones vote</button></div></div>
-        <div class="lmid"><h3 class="label">OR PICK A GAME</h3><div class="gamecards">${Object.entries(GAMES).map(([k, x], i) => `<button class="gcard${G4.KEYS.includes(k) ? ' isnew' : ''} sticker${(S.played || []).includes(k) ? ' played' : ''}" data-g="${k}" style="--c:${x.color};animation-delay:${i * .06}s">${ic(k)}<b>${x.name}</b><small>${x.blurb}</small>${(S.played || []).includes(k) ? '<em>played</em>' : ''}</button>`).join('')}<button class="gcard sticker surprise" id="surp" style="--c:var(--ink);animation-delay:.7s">${ic('cube')}<b>Surprise me</b><small>Picks a game you haven't played tonight.</small></button></div>
+        <div class="lmid"><h3 class="label">OR PICK A GAME</h3><div class="gamecards">${Object.entries(GAMES).map(([k, x], i) => `<button class="gcard${G6.KEYS.includes(k) ? ' isnew' : ''} sticker${(S.played || []).includes(k) ? ' played' : ''}" data-g="${k}" style="--c:${x.color};animation-delay:${i * .06}s">${ic(k)}<b>${x.name}</b><small>${x.blurb}</small>${(S.played || []).includes(k) ? '<em>played</em>' : ''}</button>`).join('')}<button class="gcard sticker surprise" id="surp" style="--c:var(--ink);animation-delay:.7s">${ic('cube')}<b>Surprise me</b><small>Picks a game you haven't played tonight.</small></button></div>
           <p class="hint">${S.players.length < 3 ? 'Need at least 3 players to start.' : 'Click a game, or let the phones vote!'} Click a player's name to remove them.</p></div>
         <div class="lright sticker"><h3>${ph === 'menu' ? 'Tonight\'s standings' : `Players <span>${S.players.length}/12</span>`}</h3><div class="plist" id="plist"></div></div></div>`;
       try{ new QRCode($('#qr'), { text:url, width:180, height:180, colorDark:'#1b1033', colorLight:'#ffffff' }); }catch(e){ $('#qr').textContent = S.code; }
@@ -576,10 +576,11 @@ const TV = (() => {
       const merged = Object.assign({}, liveSrc);
       for(const [pid, v] of Object.entries(merged)){ const n = st.querySelector('.lv-' + pid); if(n){ n.style.setProperty('--rot', ((v - 50) * 1.8).toFixed(1) + 'deg'); n.classList.add('in'); n.classList.toggle('locked', (S.wave ? S.wave.guessed : S.hot.done).includes(pid)); } }
     }
+    if(ph === 'meme_m') return void G6.who(ph);
     if(ph === 'hilo_q'){ document.querySelectorAll('.cm').forEach(e => e.classList.toggle('locked', S.hilo.done.includes(e.dataset.c))); return; }
     const who = $('#who'); if(!who) return;
     let done = [];
-    const w3 = G4.who(ph) || G3.who(ph);
+    const w3 = G6.who(ph) || G4.who(ph) || G3.who(ph);
     if(w3) done = w3;
     else if(ph === 'vote') done = S.vote.voted;
     else if(ph === 'mlt_q') done = S.mlt.voted;
@@ -601,7 +602,7 @@ const TV = (() => {
   function react(m){
     const p = P(m.pid), el = document.createElement('div'); el.className = 'rfly';
     const lft = Math.random() < .5;
-    el.style[lft ? 'left' : 'right'] = (1 + Math.random() * 12) + '%';
+    el.style[lft ? 'left' : 'right'] = (1 + Math.random() * (S && S.phase === 'cap_p' ? 45 : 12)) + '%';
     el.style.setProperty('--dx', ((Math.random() - .5) * 10).toFixed(1) + 'vw');
     el.innerHTML = `${Chars.sticker(m.e)}${p ? `<small style="background:${p.color}">${esc(p.name)}</small>` : ''}`;
     document.body.appendChild(el); setTimeout(() => el.remove(), 3600);          /* emojis are silent on purpose */
@@ -651,7 +652,7 @@ const Phone = (() => {
   function revealMs(){
     const ph = S.phase, n = o => Object.keys(o || {}).length;
     return ({ wave_r:() => 3600 + n(S.wave.guesses) * 700, hot_r:() => 2800 + n(S.hot.ops) * 450, scale_r:() => 4200 + n(S.scale.guesses) * 200, geo_r:() => 4200 + n(S.geo.guesses) * 200, price_r:() => 3000 + n(S.price.guesses) * 260, hilo_r:() => 2100, lm_r:() => 1200, an_r:() => 1500 + Object.keys(S.an.res.votes).length * 330, pl_r:() => 2300 + S.pl.res.order.length * 1700, so_r:() => 900, ms_br:() => 1500, ms_fr:() => 1700, rush_r:() => 700 + n(S.rush.res.vals) * 330, sketch_r:() => 1700 + (S.sketch.reveal.length - 1) * 2800,
-      fib_r:() => 2300 + (S.fib.reveal.length - 1) * 3200, mlt_r:() => 3000, quip_r:() => 1200, quip_fr:() => 1400, imp_r:() => 4200 + n(S.imp.res.votes) * 400, imp_gr:() => 600 }[ph] || (() => 0))();
+      fib_r:() => 2300 + (S.fib.reveal.length - 1) * 3200, mlt_r:() => 3000, quip_r:() => 1200, quip_fr:() => 1400, imp_r:() => 4200 + n(S.imp.res.votes) * 400, imp_gr:() => 600 }[ph] || (() => G6.reveal(ph)))();
   }
   function ring(prof, size = 46){ const k = prof ? prof.into / prof.need : 0, c = 2 * Math.PI * 19; return `<svg class="lvr" viewBox="0 0 44 44" style="width:${size}px;height:${size}px"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" class="on" style="stroke-dasharray:${c};stroke-dashoffset:${c * (1 - k)}"/><text x="22" y="27.5">${prof ? prof.lv : 1}</text></svg>`; }
   function joinScreen(root){
@@ -696,6 +697,7 @@ const Phone = (() => {
     const act = document.activeElement, typing = act && /TEXTAREA|INPUT/.test(act.tagName) && act.type !== 'file' && act.value; if(typing && (ph === 'lobby' || ph === 'menu') && ph === shown.split(/\d|null|undefined/)[0]) return;     // never wipe a name while they're typing it
     const fresh = shown.split('|')[0] !== mk; shown = key; if(fresh){ pb.classList.remove('in'); void pb.offsetWidth; pb.classList.add('in'); }
     if(p.late && !['lobby', 'menu', 'scores', 'podium', 'intro'].includes(ph)){ pb.innerHTML = look('You joined mid-game', 'You\'ll play from the next game. Watch the TV!'); return; }
+    if(G6.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;
     if(G4.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;
     if(G5.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;
     if(G3.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;

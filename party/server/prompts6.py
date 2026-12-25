@@ -1,10 +1,9 @@
 """Content for the v4 games. All original SCODE writing. Edit freely: one idea per line."""
 
 # ------------------------------------------------ Loud Mouth: opinions to argue about, and nudges for writing your own
-LM_START = """Something that should be illegal|The worst thing about school|A rule every house needs|Something everyone pretends to like|The best animal, and why|A food that is a scam
-Something grown-ups do that makes no sense|The most useless invention|What the national sport should be|A holiday we need|A terrible place for a first date|What should be on the ten dollar bill
-Something that should be free|The worst smell in the world|A job robots should never do|The correct way to eat something|Something that needs to be way louder|A thing nobody should do before 9 a.m.
-The most overrated season|What every car should come with|A superpower that is secretly bad|The best snack at the movies|Something that should be an Olympic sport|What dogs are really thinking""".replace("\n", "|").split("|")
+LM_START = """Everyone should have to|It should be illegal to|Nobody actually likes|The best food in the world is|Every house needs a|Kids should be allowed to|Adults should not be allowed to
+The worst part of Christmas is|Schools should teach everyone how to|It is totally fine to|You can't trust people who|The most overrated food is|Dogs are better than|Every car should come with
+Life would be better without|The government should pay people to|Nobody over thirty should|The best superpower would be|It is rude to|Winter would be better if|People who are always early are|Our family should never again""".replace("\n", "|").split("|")
 LM_BANK = """Socks should be sold one at a time|Every hockey game should end with a hug|Breakfast is just dessert with better marketing|Schools should have nap time until grade twelve|Geese should need a licence
 Birthday cake should be served first|All elevators should have karaoke|Cereal is a soup|The moon is overrated|Pants should be optional on Fridays|Every town needs a giant slide downtown|Ketchup belongs in the cupboard
 Homework should be done by parents|Winter should be two weeks long|Cats would win if they ran for mayor|Hot dogs are sandwiches|Text messages should cost one dollar each|Beds are better than people

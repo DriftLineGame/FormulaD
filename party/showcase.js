@@ -1,6 +1,6 @@
 /* SCODE Party showcase: an endless 3D game-show reel for the TV. One unbroken camera move around 13 stages, one per game.
    Everything is a pure function of time, so it loops perfectly and never drifts. Works with or without a room open. */
-import { T, globe, PROPS, mesh, mat, ext, gloss, creased, at, grp, rbox, tube, starShape, wedge, poly } from './props3d.js?v=5.2';
+import { T, globe, PROPS, mesh, mat, ext, gloss, creased, at, grp, rbox, tube, starShape, wedge, poly } from './props3d.js?v=6.0';
 const PI = Math.PI, TAU = PI * 2, STAY = 8.6, N = 19, LOOP = STAY * N, RING = 66, INK = 0x16131f, GOLD = 0xffc62e, CREAM = 0xfff6e2;
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, seg = (t, a, b) => clamp((t - a) / (b - a)), sm = x => x * x * x * (x * (x * 6 - 15) + 10), mix = (a, b, k) => a + (b - a) * k;
 const io = (t, a, b) => sm(seg(t, a, b)), out3 = x => 1 - Math.pow(1 - x, 3), spring = (t, f = 9, d = 5) => t <= 0 ? 0 : 1 - Math.exp(-d * t) * Math.cos(f * t), hash = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -257,7 +257,7 @@ const tap = () => { if(solo){ if(!document.fullscreenElement) fs(); wake(); } el
 /* how fast does this screen refresh? (a TV on a 30Hz cable is not a slow computer) */
 const refresh = () => new Promise(r => { const a = []; let p = 0; const f = n => { if(p) a.push(n - p); p = n; a.length < 16 ? requestAnimationFrame(f) : r(a.sort((x, y) => x - y)[6]); }; requestAnimationFrame(f); setTimeout(() => r(16.7), 1500); });
 async function load(){
-  const [f, s] = await Promise.all([fetch('show-font.json').then(r => r.json()), fetch('shapes.json?v=3.0').then(r => r.json()), document.fonts ? document.fonts.load('900 60px Rubik').catch(() => 0) : 0]); font = f; shapes = {}; s.forEach(x => shapes[x.id] = x); (await fetch('countries.json?v=5.2').then(r => r.json())).forEach(x => lands[x.id] = x); const bar = el.querySelector('.sload u'), nap = () => new Promise(r => setTimeout(r, 0)); bar.style.width = '15%'; await nap(); build(); bar.style.width = '45%'; await nap();
+  const [f, s] = await Promise.all([fetch('show-font.json').then(r => r.json()), fetch('shapes.json?v=3.0').then(r => r.json()), document.fonts ? document.fonts.load('900 60px Rubik').catch(() => 0) : 0]); font = f; shapes = {}; s.forEach(x => shapes[x.id] = x); (await fetch('countries.json?v=6.0').then(r => r.json())).forEach(x => lands[x.id] = x); const bar = el.querySelector('.sload u'), nap = () => new Promise(r => setTimeout(r, 0)); bar.style.width = '15%'; await nap(); build(); bar.style.width = '45%'; await nap();
   /* show the graphics card every stage once behind the loading screen, so nothing hitches later */
   for(let i = 0; i < N; i++){ if(!on) return; frame(i * STAY + 3.4); draw(); bar.style.width = 45 + 55 * (i + 1) / N + '%'; await nap(); }
 }

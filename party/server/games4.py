@@ -651,6 +651,8 @@ class Games4:
         g, ph = self.g, self.phase
         if ph == "lm_w" and t == "op":
             x = clean(m.get("text"), 80)
+            if x and len(x.split()) < 4:            # "Hot dogs" can't be argued about, "Hot dogs are sandwiches" can
+                return "Write a full sentence, like: Hot dogs are sandwiches."
             if x:
                 g["ops"][pid] = x
                 return True
