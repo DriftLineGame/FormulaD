@@ -14,7 +14,7 @@ const Snd = (() => {
     const n = ctx.sampleRate * .55 | 0, ir = ctx.createBuffer(2, n, ctx.sampleRate); for(let c = 0; c < 2; c++){ const d = ir.getChannelData(c); for(let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2) * (i < 300 ? 0 : 1); } cv.buffer = ir;
     voice.connect(hp); hp.connect(mud); mud.connect(pres); pres.connect(air); air.connect(cp); cp.connect(up); up.connect(lim); up.connect(cv); cv.connect(wet); wet.connect(lim); meter = ctx.createAnalyser(); meter.fftSize = 512; up.connect(meter); return ctx;
   }
-  async function load(){ await Promise.all(NAMES.map(async n => { try{ raw[n] = await (await fetch(`sfx/${n}.ogg?v=7.0`)).arrayBuffer(); }catch(e){} })); if(ctx && ctx.state === 'running') decode(); }
+  async function load(){ await Promise.all(NAMES.map(async n => { try{ raw[n] = await (await fetch(`sfx/${n}.ogg?v=7.1`)).arrayBuffer(); }catch(e){} })); if(ctx && ctx.state === 'running') decode(); }
   function decode(){ Object.keys(raw).forEach(n => { const a = raw[n]; delete raw[n]; ctx.decodeAudioData(a).then(b => buf[n] = b).catch(() => {}); }); }
   function unlock(){ if(role !== 'tv' && role !== 'show' || !graph()) return; if(ctx.state !== 'running') ctx.resume().then(decode); else decode(); }
   /* o: { g: loudness, at: seconds into the sound, rate, end: fade out after this many ms, once: ms before it may repeat } */

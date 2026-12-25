@@ -1,7 +1,7 @@
 /* SCODE Party 7.0: the headline games each get their own place, not a recoloured stage. Every set has its own light, its own host character and your family in it.
    A set returns { up(t, kick, age), look:{ env, key, keyI, keyP } , from:[x, y, z] }: from is where the camera starts its opening move. The middle stays calm for the cards. */
-import { T, PROPS, mesh, ext, at, rbox, tube, starShape, creased } from './props3d.js?v=7.0';
-import { Kit as K } from './showcase.js?v=7.0';
+import { T, PROPS, mesh, ext, at, rbox, tube, starShape, creased } from './props3d.js?v=7.1';
+import { Kit as K } from './showcase.js?v=7.1';
 import { LAND } from './globe.js';
 const { std, cyl, bulbs, beam, buddy, pose, hash, clamp, spring, mix } = K, PI = Math.PI, TAU = PI * 2, FY = -.62, INK = 0x16131f;
 const flat = (o = {}) => new T.MeshBasicMaterial(Object.assign({ toneMapped:false, fog:false }, o));

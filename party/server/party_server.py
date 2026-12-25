@@ -14,7 +14,7 @@ import packs as PK
 import voice as VC
 import profiles as PROF
 
-VERSION = "7.0"
+VERSION = "7.1"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
