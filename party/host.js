@@ -5,7 +5,7 @@ const Host = (() => {
   let have = null, L = {}, V = {}, q = [], cur = null, vol = +(store.get('hostvol') ?? .9), last = '', used = {}, seen = store.get('montyseen', []) || [], base = {}, streak = {}, cold = {}, lead = null, names = null, alive = null, slowEp = -1, fastEp = -1, hurryEp = -1, lastTalk = Date.now(), idles = 0, facts = {}, wasPaused = false, callT = 0, recent = [], told = {}; const said = [];
   const key = s => { let h = 2166136261; const b = new TextEncoder().encode(s); for(const c of b) h = Math.imul(h ^ c, 16777619) >>> 0; return h.toString(16).padStart(8, '0') + (b.length & 0xfff).toString(16).padStart(3, '0'); };
   const pick = a => a[Math.random() * a.length | 0], chance = p => Math.random() < p, nm = pid => (P(pid) || {}).name || '';
-  async function load(){ face(); const g = f => fetch(`voice/${f}.json?v=5.1`).then(r => r.json()); try{ const [a, b, c] = await Promise.all([g('have'), g('lines'), g('live')]); have = new Set(a); L = b; V = c; }catch(e){ have = new Set(); } }
+  async function load(){ face(); const g = f => fetch(`voice/${f}.json?v=5.2`).then(r => r.json()); try{ const [a, b, c] = await Promise.all([g('have'), g('lines'), g('live')]); have = new Set(a); L = b; V = c; }catch(e){ have = new Set(); } }
   const url = (t, keep) => have.has(key(t)) ? `voice/${key(t)}.ogg?v=5.1` : S && S.voice && store.get('host') ? `${Server.base}/say?room=${S.code}&k=${store.get('host').key}${keep ? '' : '&e=' + S.ep}&t=${encodeURIComponent(t)}` : null;
 
   /* ------------------------------------------------------------ talking
