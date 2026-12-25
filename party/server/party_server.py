@@ -1,4 +1,4 @@
-"""SCODE Party: TV + phones party games, 16 of them (see GAME_IDS).
+"""SCODE Party: TV + phones party games, 20 of them (see GAME_IDS).
 aiohttp websocket server on 127.0.0.1:8768, reached through a Cloudflare quick tunnel (see run.py)."""
 import asyncio, base64, json, os, random, re, secrets, string, time
 from aiohttp import web, WSMsgType
@@ -9,20 +9,22 @@ import math
 import games3 as G3
 import games4 as G4
 import games6 as G6
+import games7 as G7
 import packs as PK
 import voice as VC
 import profiles as PROF
 
-VERSION = "6.2"
+VERSION = "7.0"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
 NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,14}$")
 AVATARS = ["🦊", "🐸", "🐼", "🦁", "🐙", "🦄", "🐵", "🐧", "🐯", "🐻", "🐨", "🦖", "🐷", "🐔", "🦉", "🐢", "👽", "🤖", "👻", "🎃", "🤠", "🧙", "🦸", "🧛"]
 COLORS = ["#ff4b3e", "#2468ff", "#19c37d", "#ffb800", "#00b8ff", "#ff7a1a", "#ff5fa2", "#12b5a3", "#8bd400", "#3b4252", "#c4562a", "#e8364f"]
-GAME_IDS = ("wave", "hot", "scale", "geo", "price", "hilo", "rush", "sketch", "fib", "mlt", "quip", "imp") + G6.GAMES6 + G4.GAMES4
+GAME_IDS = ("wave", "hot", "scale", "geo", "price", "hilo", "rush", "sketch", "fib", "mlt", "quip", "imp") + G6.GAMES6 + G4.GAMES4 + G7.GAMES7
+HEADLINERS = ("imp", "wave", "cap", "meme", "geo", "price", "dm")          # the big games: always on the ballot first
 INPUT_PHASES = {"wave_clue", "wave_guess", "hot_q", "scale_q", "geo_v", "geo_q", "price_q", "hilo_q", "sketch_d", "sketch_w", "sketch_v", "fib_w", "fib_v", "mlt_q", "quip_w", "quip_v", "quip_fw", "quip_fv",
-                "imp_talk", "imp_write", "imp_vote", "imp_guess", "vote"} | G4.INPUTS4 | G6.INPUTS6
+                "imp_talk", "imp_write", "imp_vote", "imp_guess", "vote"} | G4.INPUTS4 | G6.INPUTS6 | G7.INPUTS7
 PACE = {"relaxed": 1.4, "normal": 1.0, "fast": .7}
 LENGTH = {"short": .6, "normal": 1.0, "long": 1.5}
 PHOTOS = {}
@@ -71,7 +73,7 @@ def clean_text(s, n=80):
     return re.sub(r"[<>]", "", s)
 
 
-class Room(G3.Games3, G4.Games4, G6.Games6):
+class Room(G3.Games3, G4.Games4, G6.Games6, G7.Games7):
     def __init__(self):
         self.code = "".join(random.choice("BCDFGHJKLMNPQRSTVWXZ") for _ in range(4))
         while self.code in ROOMS:
@@ -93,7 +95,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
         self.played = []
         self.stats = {}            # pid -> {stat: count} for end-of-night awards
         self.vote = None           # phones voting on the next game
-        self.night = False         # Party Night: phones vote on the next game automatically
+        self.night = True          # the show keeps going: phones vote on the next game while the scores are up
         self.last_winners = []
         self.touched = time.time()
         self.epoch = 0
@@ -134,6 +136,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
     # ---------------------------------------------------------------- flow
     def set_phase(self, phase, secs=None):
         self.phase = phase
+        self.phase_at = time.time()
         self.epoch += 1                        # answers are tagged with this, so a late one can never land in the next round
         if phase in INPUT_PHASES and secs:
             secs *= PACE[self.cfg["pace"]]
@@ -222,14 +225,19 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
             self.start4(game)
         elif game in G6.GAMES6:
             self.start6(game)
+        elif game in G7.GAMES7:
+            self.start7(game)
         self.resize()
         self.levelups = []
-        self.set_phase("intro", 26 if game == "hot" else 17)
+        self.vote = None
+        again = game in self.played
+        self.set_phase("intro", (9 if again else 20) if game == "hot" else 6 if again else 13)
+        self.g["rdy"] = []
 
     def resize(self):
         """short / long games: fewer or more rounds, keeping the opener and the big finish"""
         f, g = LENGTH[self.cfg["len"]], self.g
-        if f == 1 or self.game in ("quip", "sketch") + G4.GAMES4 + G6.GAMES6:
+        if f == 1 or self.game in ("quip", "sketch") + G4.GAMES4 + G6.GAMES6 + G7.GAMES7:
             return
         n = max(3, round(g["rounds"] * f))
         for k in ("kinds", "twists"):
@@ -272,24 +280,33 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
             p = self.players[pid]
             p["xp"] = None
             if p.get("dev") and not p["gone"]:
-                r = PROF.finish_game(p["dev"], p["last"], pid in self.last_winners, self.stats.get(pid, {}).get("bulls", 0) - p.get("bulls0", 0))
+                r = PROF.finish_game(p["dev"], p["last"], pid in self.last_winners, game=self.game, bulls=self.stats.get(pid, {}).get("bulls", 0) - p.get("bulls0", 0))
                 p["bulls0"] = self.stats.get(pid, {}).get("bulls", 0)
                 if r:
                     p["xp"] = r[0]
                     if r[2] > r[1]:
                         self.levelups.append(dict(pid=pid, lv=r[2], title=PROF.title(r[2])))
+        PROF.rivals([(self.players[p]["dev"], self.players[p]["last"]) for p in self.active() if self.players[p].get("dev") and not self.players[p]["gone"]])
         PROF.save()
         self.purge()
-        self.set_phase("scores", 18)
+        if self.night and len(self.active()) >= 3:
+            self.vote = dict(opts=self.ballot(), votes={})
+        self.set_phase("scores", 15 if self.vote else 12)
 
     def start_vote(self):
         """Phones vote on the next game: 3 choices, games not played yet first."""
-        fresh = [g for g in GAME_IDS if g not in self.played]
-        stale = [g for g in GAME_IDS if g in self.played and g != (self.played[-1] if self.played else None)]
-        random.shuffle(fresh); random.shuffle(stale)
-        opts = (fresh + stale)[:3]
-        self.vote = dict(opts=opts, votes={})
+        self.vote = dict(opts=self.ballot(), votes={})
         self.set_phase("vote", 20)
+
+    def ballot(self):
+        """two headliners and one from the rest, games not played tonight first"""
+        def order(l):
+            l = [g for g in l if g != (self.played[-1] if self.played else None)]
+            random.shuffle(l)
+            return sorted(l, key=lambda g: self.played.count(g))
+        o = order(HEADLINERS)[:2] + order([g for g in GAME_IDS if g not in HEADLINERS])[:1]
+        random.shuffle(o)
+        return o
 
     def after_vote(self):
         v = self.vote
@@ -302,7 +319,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
         top = max(tally.values())
         win = random.choice([o for o, n in tally.items() if n == top])
         v.update(tally=tally, winner=win)
-        self.set_phase("vote_r", 4.5)
+        self.set_phase("vote_r", 3.4)
 
     def after_vote_r(self):
         self.start_game(self.vote["winner"])
@@ -315,7 +332,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
                 ("sweeps", "Clean Sweeper", "🧹", "clean sweeps"), ("spicy", "Hot Head", "🌶️", "spiciest takes"),
                 ("scales", "Eagle Eye", "📏", "spot-on scale guesses"), ("geos", "World Traveller", "🌍", "countries sized perfectly"), ("prices", "Bargain Hunter", "🏷️", "spot-on prices"),
                 ("rushwins", "Lightning Hands", "⚡", "mini-game wins"), ("artist", "Picasso", "🎨", "drawings guessed right"), ("laststand", "Last One Standing", "🏔️", "survivor wins"),
-                ("debates", "Silver Tongue", "🗣️", "debates won"), ("memes", "Meme Lord", "🐸", "memes that won"), ("sorted", "Sorting Machine", "🗂️", "words sorted"), ("champs", "Fashion Icon", "👕", "champion shirts")]
+                ("debates", "Silver Tongue", "🗣️", "debates won"), ("memes", "Meme Lord", "🐸", "memes that won"), ("dms", "Smooth Operator", "💬", "best DMs"), ("sorted", "Sorting Machine", "🗂️", "words sorted"), ("champs", "Fashion Icon", "👕", "champion shirts")]
         out = []
         for key, title, icon, unit in defs:
             best = max(((self.stats.get(p, {}).get(key, 0), p) for p in self.active()), default=(0, None))
@@ -331,7 +348,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
         if ph == "intro":
             return self.next_round()
         if ph == "scores":
-            return self.start_vote() if self.night else self.set_phase("menu")
+            return self.after_vote() if self.vote else self.set_phase("menu")
         fn = getattr(self, f"after_{ph}", None)
         if fn:
             fn()
@@ -520,7 +537,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
         first = random.choice(pl)
         start = pl.index(first)
         talk_order = pl[start:] + pl[:start]
-        g.update(cat=cat, word=word, alt=alt, mode=mode, imps=imps, order=talk_order, votes={}, res=None, guess=None, clues={}, words=words,
+        g.update(cat=cat, word=word, alt=alt, mode=mode, imps=imps, order=talk_order, votes={}, res=None, guess=None, clues={}, talked=set(), words=words,
                  options=random.sample([w for w in words if w != word], min(7, len(words) - 1)) + [word])
         random.shuffle(g["options"])
         self.set_phase("imp_show", 10)
@@ -547,6 +564,9 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
     def imp_inputs_done(self):
         if self.phase == "imp_vote":
             return all(p in self.g["votes"] for p in self.humans())
+        if self.phase == "imp_talk":                    # more than half want to vote: enough talking
+            h = self.humans()
+            return bool(h) and sum(1 for p in h if p in self.g["talked"]) > len(h) / 2
         if self.phase == "imp_write":
             return all(p in self.g["clues"] for p in self.humans())
         if self.phase == "imp_guess":
@@ -574,7 +594,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
                 self.stat(i, "escaped")
         g["res"] = dict(tally=tally, accused=accused, caught=caught, votes=dict(g["votes"]))
         g["caught"] = caught
-        self.set_phase("imp_r", 11 + .45 * len(g["votes"]))
+        self.set_phase("imp_r", 10 + .45 * len(g["votes"]))
 
     def after_imp_r(self):
         g = self.g
@@ -646,7 +666,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
         g["pts"] = pts
         g["ppts"] = ps
         n = len(g["guesses"])
-        self.set_phase("wave_r", 9 + min(n, 11) * 0.7)
+        self.set_phase("wave_r", 7.5 + min(n, 11) * 0.7)
 
     def after_wave_r(self):
         self.next_round()
@@ -813,14 +833,14 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
             return self.fib_inputs_done()
         if self.game == "hot":
             return self.hot_inputs_done()
-        if self.game in ("scale", "geo", "price", "hilo", "rush", "sketch") + G4.GAMES4 + G6.GAMES6:
+        if self.game in ("scale", "geo", "price", "hilo", "rush", "sketch") + G4.GAMES4 + G6.GAMES6 + G7.GAMES7:
             return getattr(self, f"{self.game}_inputs_done")()
         return False
 
     def pub_players(self):
         return [dict(pid=p["pid"], name=p["name"], avatar=p["avatar"], color=p["color"], score=p["score"], last=p["last"],
                      online=p["online"], bot=p["bot"], late=bool(p.get("late")), photo=p.get("photo", 0), wins=p.get("wins", 0), gone=p.get("gone", False),
-                     lv=(PROF.card(p.get("dev")) or {}).get("lv"))
+                     lv=(PROF.card(p.get("dev")) or {}).get("lv"), crown=PROF.is_champ(p.get("dev")))
                 for pid in self.order if (p := self.players.get(pid))]
 
     def public(self):
@@ -829,8 +849,10 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
                   deadline=int(self.deadline * 1000) if self.deadline else None, now=now_ms(), played=self.played,
                   reactions=REACTIONS, avatars=AVATARS, colors=COLORS, night=self.night, winners=self.last_winners, cfg=self.cfg, paused=self.paused is not None, levelups=self.levelups if self.phase == "scores" else [])
         ph = self.phase
-        if ph in ("vote", "vote_r") and self.vote:
-            st["vote"] = dict(opts=self.vote["opts"], voted=sorted(self.vote["votes"]), tally=self.vote.get("tally") if ph == "vote_r" else None,
+        if ph == "intro":
+            st["rdy"] = sorted(g.get("rdy", ()))
+        if ph in ("vote", "vote_r", "scores") and self.vote:
+            st["vote"] = dict(opts=self.vote["opts"], picks=self.vote["votes"] if ph == "scores" else None, voted=sorted(self.vote["votes"]), tally=self.vote.get("tally") if ph == "vote_r" else None,
                               winner=self.vote.get("winner") if ph == "vote_r" else None)
         if ph == "podium":
             st["awards"] = self.awards()
@@ -865,7 +887,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
                     q["winners"] = g["fres"]["winners"]
                 st["quip"] = q
         if self.game == "imp" and ph.startswith("imp_"):
-            i = dict(cat=g["cat"], mode=g["mode"], order=g["order"], voted=sorted(g["votes"]), n_imps=len(g["imps"]), wrote=sorted(g["clues"]))
+            i = dict(talked=sorted(g.get("talked", ())) if ph == "imp_talk" else [], cat=g["cat"], mode=g["mode"], order=g["order"], voted=sorted(g["votes"]), n_imps=len(g["imps"]), wrote=sorted(g["clues"]))
             if g["mode"] == "written" and ph not in ("imp_show", "imp_write"):
                 i["clues"] = g["clues"]
             if ph in ("imp_r", "imp_guess", "imp_gr"):
@@ -891,6 +913,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
         self.public3(st)
         self.public4(st)
         self.public6(st)
+        self.public7(st)
         if self.game == "fib" and ph.startswith("fib_"):
             f = dict(about=g["about"], fact=g["fact"], mult=g["mult"], kind=g["kind"], done=sorted(g["lies"]))
             if ph in ("fib_v", "fib_r"):
@@ -907,7 +930,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
         g, ph = self.g, self.phase
         p = self.players[pid]
         you = dict(pid=pid, rp=p.get("rp", 0), prof=PROF.card(p.get("dev")), xp=p.get("xp"), late=bool(p.get("late")))
-        if ph == "vote" and self.vote:
+        if ph in ("vote", "scores") and self.vote:
             you["gvote"] = self.vote["votes"].get(pid)
         if self.game == "mlt" and ph == "mlt_q":
             you["voted"] = g["votes"].get(pid)
@@ -957,6 +980,8 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
             self.private4(pid, you)
         if self.game in G6.GAMES6:
             self.private6(pid, you)
+        if self.game in G7.GAMES7:
+            self.private7(pid, you)
         if self.game == "fib" and ph in ("fib_w", "fib_v"):
             you["lie"] = g["lies"].get(pid)
             if ph == "fib_v":
@@ -1150,6 +1175,11 @@ async def handle(ws, me, m, ip):
         if t == "night":
             room.night = bool(m.get("on"))
             return await broadcast(room)
+        if t == "hall":
+            return await send(ws, t="hall", d=PROF.board())
+        if t == "hall_hide":
+            PROF.hide(str(m.get("name", "")))
+            return await send(ws, t="hall", d=PROF.board())
         if t == "vote" and ph in ("lobby", "menu", "scores"):
             if len(room.active()) < 3:
                 return await send(ws, t="error", msg="You need at least 3 players.")
@@ -1242,10 +1272,18 @@ async def handle(ws, me, m, ip):
         PHOTOS.pop((room.code, pid), None)
         p["photo"] = 0
         return await broadcast(room)
-    if t == "gvote" and ph == "vote" and room.vote and m.get("g") in room.vote["opts"]:
+    if t == "hall":
+        return await send(ws, t="hall", d=PROF.board()) if rate_ok(pid + "|hall", 20) else None
+    if t == "ready" and ph == "intro" and room.paused is None:
+        if pid not in g["rdy"]:
+            g["rdy"].append(pid)
+        if all(x in g["rdy"] for x in room.humans() if room.players[x]["online"]) and room.wait_from is None:
+            room.wait_from = time.time() - .7
+        return await broadcast(room)
+    if t == "gvote" and ph in ("vote", "scores") and room.vote and m.get("g") in room.vote["opts"]:
         room.vote["votes"][pid] = m["g"]
-        if all(x in room.vote["votes"] for x in room.humans()) and room.wait_from is None:
-            room.wait_from = time.time()
+        if all(x in room.vote["votes"] for x in room.humans() if room.players[x]["online"]) and room.wait_from is None:
+            room.wait_from = max(time.time(), room.phase_at + (8.5 if ph == "scores" else 0))      # never skip past the standings
         return await broadcast(room)
     if t == "react":
         e = str(m.get("e") or "")
@@ -1296,6 +1334,9 @@ async def handle(ws, me, m, ip):
                 return await send(ws, t="error", msg="Don't write the secret word itself! 🤫")
             g["clues"][pid] = text
             changed = True
+    elif ph == "imp_talk" and t == "talked":
+        g.setdefault("talked", set()).symmetric_difference_update({pid})
+        changed = True
     elif ph == "imp_vote" and t == "vote" and m.get("pid") in room.players and m["pid"] != pid:
         g["votes"][pid] = m["pid"]
         changed = True
@@ -1349,6 +1390,9 @@ async def handle(ws, me, m, ip):
         await flush_out(room)
     elif room.game in G6.GAMES6:
         changed = room.input6(pid, t, m, clean_text) is True
+    elif room.game in G7.GAMES7:
+        changed = room.input7(pid, t, m, clean_text) is True
+        await flush_out(room)
     elif ph == "fib_w" and t == "lie":
         text = clean_text(m.get("text"), 40)
         if text:
@@ -1478,6 +1522,10 @@ async def ticker():
                     continue
                 if room.phase in ("lm_d", "so_p"):
                     room.tick4()
+                    await flush_out(room)
+                if room.phase == "dm_c":
+                    if room.tick7():
+                        await broadcast(room)
                     await flush_out(room)
                 grace = 1.4 if room.phase in INPUT_PHASES and not FAST else 0          # phones send whatever is on screen at zero: give it time to land
                 go = (room.deadline and t >= room.deadline + grace) or (room.wait_from and t - room.wait_from > (0.2 if FAST else 1.2))

@@ -1,6 +1,6 @@
 /* SCODE Party showcase: an endless 3D game-show reel for the TV. One unbroken camera move around 13 stages, one per game.
    Everything is a pure function of time, so it loops perfectly and never drifts. Works with or without a room open. */
-import { T, globe, PROPS, mesh, mat, ext, gloss, creased, at, grp, rbox, tube, starShape, wedge, poly } from './props3d.js?v=6.2';
+import { T, globe, PROPS, mesh, mat, ext, gloss, creased, at, grp, rbox, tube, starShape, wedge, poly } from './props3d.js?v=7.0';
 const PI = Math.PI, TAU = PI * 2, STAY = 8.6, N = 19, LOOP = STAY * N, RING = 66, INK = 0x16131f, GOLD = 0xffc62e, CREAM = 0xfff6e2;
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, seg = (t, a, b) => clamp((t - a) / (b - a)), sm = x => x * x * x * (x * (x * 6 - 15) + 10), mix = (a, b, k) => a + (b - a) * k;
 const io = (t, a, b) => sm(seg(t, a, b)), out3 = x => 1 - Math.pow(1 - x, 3), spring = (t, f = 9, d = 5) => t <= 0 ? 0 : 1 - Math.exp(-d * t) * Math.cos(f * t), hash = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -72,7 +72,7 @@ function buddy(kind, color){
   [-1, 1].forEach(s => { const f = new T.Mesh(eyeW().scale(.34, .2, .44), mat(color)); f.position.set(s * W * .5, .08, .28); f.castShadow = true; g.add(f); });
   const top = [() => { const a = tube([[0, 0, 0], [.02, .3, 0], [.16, .55, 0]], .055, .055, 14); return grp(mesh(a, INK), at(mesh(new T.SphereGeometry(.17, 20, 16), 0xffd23f), .18, .66)); }, () => grp(...[-1, 1].map(s => at(mesh(new T.ConeGeometry(.24, .52, 28), color), s * W * .55, -.1, 0, 0, 0, -s * .3))), () => { const p = []; for(let i = 0; i < 12; i++){ const a = i / 12 * TAU; p.push([Math.cos(a), Math.sin(a)]); } return grp(at(mesh(new T.CylinderGeometry(.42, .36, .26, 36), GOLD), 0, .08), ...Array.from({ length:6 }, (_, i) => { const a = i / 6 * TAU; return at(mesh(new T.ConeGeometry(.13, .3, 14), GOLD), Math.cos(a) * .36, .34, Math.sin(a) * .36); }), ...Array.from({ length:6 }, (_, i) => { const a = i / 6 * TAU; return at(mesh(new T.SphereGeometry(.06, 12, 10), 0xff3b4e), Math.cos(a) * .36, .52, Math.sin(a) * .36); })); },
     () => grp(...[-1, 1].map(s => mesh(tube([[s * .3, -.12, 0], [s * .62, .12, 0], [s * .66, .5, 0]], .17, .03, 18), CREAM))), () => grp(at(mesh(new T.SphereGeometry(.72, 32, 16, 0, TAU, 0, PI / 2), 0x38c6ff), 0, -.22), at(mesh(new T.TorusGeometry(.7, .13, 14, 40), CREAM), 0, -.2, 0, PI / 2), at(mesh(new T.SphereGeometry(.2, 18, 14), CREAM), 0, .56)), () => grp(mesh(tube([[0, -.05, 0], [0, .25, 0]], .05, .05, 6), 0x12a063), ...[-1, 1].map(s => at(mesh(new T.SphereGeometry(1, 20, 14).scale(.3, .09, .17), 0x19c37d), s * .25, .34, 0, 0, 0, s * .45)))][(kind * 2 + (kind > 4 ? 1 : 0)) % 6]();
-  bake(top); top.position.y = H - .03; b.add(top); g.add(b); Object.assign(g.userData, { b, eyes, mouth, H, k:kind }); return g;
+  bake(top); top.position.y = H - .03; b.add(top); g.add(b); Object.assign(g.userData, { b, eyes, mouth, H, top, k:kind }); return g;
 }
 /* breathing, hopping, blinking, looking around */
 function pose(c, t, o = {}){
@@ -257,7 +257,7 @@ const tap = () => { if(solo){ if(!document.fullscreenElement) fs(); wake(); } el
 /* how fast does this screen refresh? (a TV on a 30Hz cable is not a slow computer) */
 const refresh = () => new Promise(r => { const a = []; let p = 0; const f = n => { if(p) a.push(n - p); p = n; a.length < 16 ? requestAnimationFrame(f) : r(a.sort((x, y) => x - y)[6]); }; requestAnimationFrame(f); setTimeout(() => r(16.7), 1500); });
 async function load(){
-  const [f, s] = await Promise.all([fetch('show-font.json').then(r => r.json()), fetch('shapes.json?v=3.0').then(r => r.json()), document.fonts ? document.fonts.load('900 60px Rubik').catch(() => 0) : 0]); font = f; shapes = {}; s.forEach(x => shapes[x.id] = x); (await fetch('countries.json?v=6.2').then(r => r.json())).forEach(x => lands[x.id] = x); const bar = el.querySelector('.sload u'), nap = () => new Promise(r => setTimeout(r, 0)); bar.style.width = '15%'; await nap(); build(); bar.style.width = '45%'; await nap();
+  const [f, s] = await Promise.all([fetch('show-font.json').then(r => r.json()), fetch('shapes.json?v=3.0').then(r => r.json()), document.fonts ? document.fonts.load('900 60px Rubik').catch(() => 0) : 0]); font = f; shapes = {}; s.forEach(x => shapes[x.id] = x); (await fetch('countries.json?v=7.0').then(r => r.json())).forEach(x => lands[x.id] = x); const bar = el.querySelector('.sload u'), nap = () => new Promise(r => setTimeout(r, 0)); bar.style.width = '15%'; await nap(); build(); bar.style.width = '45%'; await nap();
   /* show the graphics card every stage once behind the loading screen, so nothing hitches later */
   for(let i = 0; i < N; i++){ if(!on) return; frame(i * STAY + 3.4); draw(); bar.style.width = 45 + 55 * (i + 1) / N + '%'; await nap(); }
 }

@@ -87,7 +87,7 @@ class Games3:
                 self.stat(pid, "scales")
             self.award(pid, pts[pid])
         g["pts"] = pts
-        self.set_phase("scale_r", 12 + min(len(pts), 12) * .5)
+        self.set_phase("scale_r", 10 + min(len(pts), 12) * .5)
 
     def after_scale_r(self):
         self.next_round()
@@ -163,7 +163,7 @@ class Games3:
                 self.stat(pid, "geos")
             self.award(pid, pts[pid])
         g["pts"] = pts
-        self.set_phase("geo_r", 14 + min(len(pts), 12) * .5)
+        self.set_phase("geo_r", 11.5 + min(len(pts), 12) * .5)
 
     def after_geo_r(self):
         self.next_round()
@@ -224,7 +224,7 @@ class Games3:
         for pid, n in pts.items():
             self.award(pid, n)
         g["res"] = dict(pts=pts, best=best)
-        self.set_phase("price_r", 12 + min(len(pts), 12) * .6)
+        self.set_phase("price_r", 9.5 + min(len(pts), 12) * .6)
 
     def after_price_r(self):
         self.next_round()
@@ -375,7 +375,7 @@ class Games3:
             if rank == 0 and not bad:
                 self.stat(p, "rushwins")
         g["rres"] = dict(order=order, vals=show, pts=pts)
-        self.set_phase("rush_r", 8 + .4 * len(order))
+        self.set_phase("rush_r", 6.5 + .4 * len(order))
 
     def after_rush_r(self):
         self.next_round()

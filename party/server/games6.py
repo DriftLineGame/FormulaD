@@ -138,7 +138,7 @@ class Games6:
         fakes = sorted([o for o in g["opts"] if not o["real"]], key=lambda o: len(o["pickers"]))
         show = [o["i"] for o in fakes if o["pickers"]][-3:] + [o["i"] for o in g["opts"] if o["real"]]
         g["cres"] = dict(order=show, pts=pts, same=g["same"], fun=[o["i"] for o in g["opts"] if best and len(o["likes"]) == best][:2])
-        self.set_phase("cap_r", 1.2 + 2.6 * len(show) + 9)
+        self.set_phase("cap_r", 1.2 + 2.6 * len(show) + 7)
 
     def after_cap_r(self):
         self.next_round()
@@ -269,7 +269,7 @@ class Games6:
         w = next(o for o in g["opts"] if o["i"] == win)
         g["wins"].append(dict(id=w["id"], card=g["card"], by=w["by"], maker=w["maker"]))
         g["mres"] = dict(win=win, crowd=crowd, pts=pts)
-        self.set_phase("meme_r", 13)
+        self.set_phase("meme_r", 10.5)
 
     def after_meme_r(self):
         g = self.g

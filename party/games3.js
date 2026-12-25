@@ -80,7 +80,7 @@ const G3 = (() => {
     }
     if(ph.startsWith('price_')){
       const c = S.price, r = ph === 'price_r', cart = c.kind === 'cart';
-      const card = i => `<div class="prod sticker"><div class="pshelf"><i></i><span class="pemo">${i.e}</span></div><b>${esc(i.name)}</b><small>${esc(i.detail)}</small>${r && cart ? `<em class="ptagm">${fmt$(i.p)}</em>` : ''}</div>`;
+      const card = i => `<div class="prod sticker"><div class="pshelf"><i></i><span class="pemo">${emo7(i.e)}</span></div><b>${esc(i.name)}</b><small>${esc(i.detail)}</small>${r && cart ? `<em class="ptagm">${fmt$(i.p)}</em>` : ''}</div>`;
       const box = `<div class="pwrap3 ${cart ? 'cart' : ''}">${c.items.map(card).join(cart ? '<span class="pplus">+</span>' : '')}<div class="tag3 ${r ? 'rev' : ''}"><i></i>${r ? odo(fmt$(c.price)) : '<b>$???</b>'}</div></div>`;
       if(!r){ st.innerHTML = `${head('')}${kindBanner('price', c.kind)}<div class="pgame ${cart ? 'col' : ''}">${box}<div class="pside"><h2 class="shout q">${cart ? 'What\'s the TOTAL for all three?' : 'What does it cost?'}</h2><div class="qrow">${timerHtml()}<p class="sub">Canadian dollars. Type it on your phone!</p></div><div id="who"></div></div></div>`; update(st); return true; }
       const rows = Object.keys(c.guesses).map(P).filter(Boolean).sort((a, b) => Math.abs(c.guesses[a.pid] - c.price) - Math.abs(c.guesses[b.pid] - c.price)), top = c.kind === 'double' ? 400 : 200, digits = fmt$(c.price).replace(/\D/g, '').length, tR = 1100 + digits * 280 + 500, src = [...new Set(c.items.map(i => i.src).filter(Boolean))];
@@ -90,7 +90,7 @@ const G3 = (() => {
       if(rows.some(p => c.res.pts[p.pid] >= 200)) later(tR + rows.length * 260 + 200, () => FX.cannons(50)); return true;
     }
     if(ph.startsWith('hilo_')){
-      const h = S.hilo, r = ph === 'hilo_r', draw = c => c.shape && Shapes.get(c.shape) ? Shapes.fit(c.shape, innerWidth * .2, innerHeight * .24, 'c1') : `<span class="pemo">${c.e || ''}</span>`;
+      const h = S.hilo, r = ph === 'hilo_r', draw = c => c.shape && Shapes.get(c.shape) ? Shapes.fit(c.shape, innerWidth * .2, innerHeight * .24, 'c1') : `<span class="pemo">${emo7(c.e)}</span>`;
       if(h.cat === 'size' && !Shapes.get(h.a.shape)){ Shapes.load().then(() => { if(S.phase === ph) x.redo(); }); }
       const good = r && h.res.right === 'hi', others = S.players.filter(p => !p.late && !p.gone);
       st.innerHTML = `${head('')}<h2 class="shout q">${h.q[0]}</h2><div class="hl ${h.chain ? 'chain' : ''} ${r ? 'rev' : ''}"><div class="hcard sticker A"><div class="hpic">${draw(h.a)}</div><b>${esc(h.a.name)}</b><small>${esc(h.a.sub)}</small><div class="hval">${val(h.cat, h.a.v)}</div></div>

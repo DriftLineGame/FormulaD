@@ -5,15 +5,15 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&
 const store = { get(k, d){ try{ const v = localStorage.getItem('party:' + k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('party:' + k, JSON.stringify(v)); }catch(e){} }, del(k){ try{ localStorage.removeItem('party:' + k); }catch(e){} } };
 const GAMES = {
-  wave:{ name:'Wavelength', icon:'📡', color:'#1e9bff', bg:'#1e9bff', blurb:'Read the Psychic\'s mind. Spin the dial to the secret spot.',
+  wave:{ name:'Wavelength', icon:'📡', color:'#1e9bff', bg:'#7b2391', blurb:'Read the Psychic\'s mind. Spin the dial to the secret spot.',
     rules:['Each round one player is the Psychic. Only they see where the secret target sits on the dial.', 'The Psychic types ONE clue that fits that spot between the two ends.', 'Everyone else spins the dial on their phone. Closer means more points, and the Psychic scores when you\'re close!'] },
   hot:{ name:'Hot Takes', icon:'🌶️', color:'#ff4b3e', bg:'#ff4b3e', blurb:'Wavelength 2: where do YOU stand? Can you read the room?',
     rules:['A spicy statement appears. Drag your needle to where you HONESTLY stand.', 'Then drop a gold pin where you think the ROOM AVERAGE will land.', 'Closest pin scores. The spiciest opinion gets a bravery bonus. Watch for GUESS SOMEONE rounds!'] },
   scale:{ name:'Scale It', icon:'📏', color:'#19c37d', bg:'#19c37d', blurb:'How big is it REALLY? Stretch it to real-life size.',
     rules:['Two things appear. One of them is a fixed size, like a car.', 'On your phone, stretch or shrink the other one until it matches its REAL size.', 'Every picture is truly to scale. Watch for HOW MANY rounds! The last round is double.'] },
-  geo:{ name:'Scale It 2.0', icon:'🌍', color:'#5f9e14', bg:'#5f9e14', blurb:'Every country in the world. How big are they REALLY?',
+  geo:{ name:'Scale It 2.0', icon:'🌍', color:'#5f9e14', bg:'#0c1f63', blurb:'Every country in the world. How big are they REALLY?',
     rules:['First, vote: the whole world, or just one continent.', 'Two countries show up. One is locked. Pinch or slide the other until it\'s the right size. No numbers, no clues.', 'Then they get stacked, true to scale. Maps have been lying to you! The last round is double.'] },
-  price:{ name:'Price Check', icon:'🏷️', color:'#203a9e', bg:'#203a9e', blurb:'Guess the price in Canadian dollars. Closest wins!',
+  price:{ name:'Price Check', icon:'🏷️', color:'#203a9e', bg:'#0f4fa8', blurb:'Guess the price in Canadian dollars. Closest wins!',
     rules:['A product appears on the big screen.', 'Type your best guess in Canadian dollars. In CART rounds, guess the total of three things.', 'Closer means more points, plus +100 for closest WITHOUT going over. Real Canadian prices, with the source shown!'] },
   hilo:{ name:'Higher or Lower', icon:'↕️', color:'#0f8f6a', bg:'#0f8f6a', blurb:'Bigger? Pricier? Older? Faster? One miss and you\'re a ghost.',
     rules:['Two things show up. Is the second one bigger, pricier, later or faster?', 'Tap your answer. One miss and you turn into a GHOST.', 'Ghosts come back with 2 right in a row. Last one standing gets +150!'] },
@@ -27,7 +27,7 @@ const GAMES = {
     rules:['A question pops up: “Who\'s most likely to…?”', 'Vote for a player on your phone (yes, you can vote for yourself).', 'Pick the crowd\'s choice to score. Watch for EXPOSED rounds!'] },
   quip:{ name:'Quip Clash', icon:'⚡', color:'#ffc21a', bg:'#ffc21a', blurb:'Funny answers go head to head. Everyone votes.',
     rules:['You get two prompts on your phone. Write something funny.', 'Answers battle on the TV. Everyone else votes for the best one.', 'Win every vote for a CLEAN SWEEP. Round 2 is double points.'] },
-  imp:{ name:'Imposter', icon:'🕵️', color:'#13b9a0', bg:'#13b9a0', blurb:'Everyone has the secret word… except the imposter.',
+  imp:{ name:'Imposter', icon:'🕵️', color:'#13b9a0', bg:'#262b66', blurb:'Everyone has the secret word… except the imposter.',
     rules:['Hold your phone to see the secret word. Keep it hidden!', 'Go around the room: each say ONE word that hints at it.', 'Vote out the imposter. Caught imposters get one guess to steal points.'] },
 };
 const KIND = {
@@ -67,7 +67,7 @@ const Server = { base:null, async find(){
 } };
 /* Every answer is numbered and repeated until the server confirms it, so a tap can never get lost on bad wifi. */
 const Net = (() => {
-  let ws = null, ready = false, retry = 0, lastMsg = 0, queue = [], seq = Date.now() % 1e9, opening = false, inRoom = false; const pend = new Map(), LIVE = ['react', 'dialmove', 'hotmove', 'rl'], FREE = ['fact', 'profile', 'rename', 'photo', 'photo_clear'];
+  let ws = null, ready = false, retry = 0, lastMsg = 0, queue = [], seq = Date.now() % 1e9, opening = false, inRoom = false; const pend = new Map(), LIVE = ['react', 'dialmove', 'hotmove', 'rl', 'dmy'], FREE = ['hall', 'gvote', 'fact', 'profile', 'rename', 'photo', 'photo_clear'];
   async function open(){
     if(opening || ws && ws.readyState <= 1) return; opening = true; let base = ''; try{ base = await Server.find(); }catch(e){} opening = false; if(!base){ setTimeout(open, 4000); return; }
     const sock = new WebSocket(base.replace(/^http/, 'ws') + '/ws'); ws = sock; const slow = setTimeout(() => { if(sock.readyState === 0){ sock.onclose = null; try{ sock.close(); }catch(e){} if(ws === sock){ ws = null; open(); } } }, 7000);
@@ -108,6 +108,7 @@ function onMessage(m){
     toast(m.msg);
   }
   else if(m.t === 'kicked'){ store.del('seat'); me = null; S = null; Phone.kicked(m.block); }
+  else if(typeof G7 !== 'undefined' && G7.FAST.includes(m.t)) G7.msg(m);
   else if(typeof G4 !== 'undefined' && G4.FAST.includes(m.t)) G4.msg(m);
   else if(m.t === 'live' && role === 'tv') G3.live(m.pid, m.v);
   else if(m.t === 'dlive' && role === 'tv'){ const o = S && S[m.k]; if(o && o.live){ o.live[m.pid] = m.v; render(); } }
@@ -121,11 +122,11 @@ function av(p, cls = '', mood){
   if(!p) return '';
   const i = S ? S.avatars.indexOf(p.avatar) : 0, md = mood || (p.online === false && !p.bot ? 'sleep' : 'ok');
   const inner = p.photo && Server.base && S ? `<img src="${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}" alt="" draggable="false">` : Chars.svg(i, p.color, md);
-  return `<span class="av ${p.photo ? 'hasph' : 'chr'} ${cls}" style="--c:${p.color}">${inner}</span>`;
+  return `<span class="av ${p.photo ? 'hasph' : 'chr'} ${cls}" style="--c:${p.color}">${inner}${p.crown && cls !== 'raw' ? '<i class="crn"></i>' : ''}</span>`;
 }
 /* a little face for the end of a dial needle */
 const face = p => p.photo && Server.base && S ? `<image href="${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}" x="-9" y="-9" width="18" height="18" clip-path="circle(9px at 9px 9px)" preserveAspectRatio="xMidYMid slice"/><circle r="9" fill="none" stroke="#16131f" stroke-width="1.8"/>` : Chars.svg(S ? S.avatars.indexOf(p.avatar) : 0, p.color).replace('<svg ', '<svg x="-10" y="-13" width="20" height="21.6" ');
-const PHASE_BG = { lobby:'#2f5bff', menu:'#2f5bff', vote:'#2f5bff', vote_r:'#2f5bff', scores:'#f59b14', podium:'#f59b14' };
+const PHASE_BG = { lobby:'#2f5bff', menu:'#2f5bff', vote:'#2f5bff', vote_r:'#f59b14', scores:'#f59b14', podium:'#f59b14' };
 function bgFor(){ if(!S) return '#2459ff'; if(PHASE_BG[S.phase]) return PHASE_BG[S.phase]; const g = GAMES[S.game]; return g ? g.bg : '#2459ff'; }
 
 /* ------------------------------------------------------------------ the Wavelength dial */
@@ -170,7 +171,7 @@ function boot(){
   setTimeout(() => $('#splash').remove(), 1700);
   if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); Lands.load(); Conts.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
   else if(h.startsWith('join/') || h.startsWith('play/')){ role = 'phone'; code = h.split('/')[1].toUpperCase(); document.body.className = 'phone'; Shapes.load(); FX.init(); const s = store.get('seat'); if(s && s.code === code) me = s.pid; Phone.render(); Server.find().then(() => Net.open()); }
-  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=6.2').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
+  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=7.0').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
   else home();
 }
 function home(){
@@ -205,15 +206,15 @@ const TV = (() => {
     $('#resume').onclick = () => Net.send({ t:'pause' });
     $('#app').addEventListener('click', e => { const el = e.target.closest('[data-who]'); if(el) kickCard(el.dataset.who); });
     addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
-      if(e.code === 'Escape') $('#modal').hidden = true; else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
-    if(!qs.has('no3d')) import('./worlds.js?v=6.2').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
+      if(e.code === 'Escape') { $('#modal').hidden = true; G7.closeHall(); } else if(e.key === 'l' && !g) Net.send({ t:'hall' }); else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
+    if(!qs.has('no3d')) import('./worlds.js?v=7.0').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
   }
   const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
   const full = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
   /* tell the 3D stage what screen we're on */
   function stage(){
-    if(!window.Stage || !S) return; const ph = S.phase, top = [...S.players].sort((a, b) => b.score - a.score).slice(0, 3).map(p => ({ color:p.color, photo:!!p.photo, src:p.photo ? `${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}` : 'data:image/svg+xml;utf8,' + encodeURIComponent(Chars.svg(S.avatars.indexOf(p.avatar), p.color, 'happy').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="276" ')) }));
-    Stage.set({ lobby:['lobby', 'menu', 'vote', 'vote_r'].includes(ph), color:bgFor(), game:ph === 'vote_r' ? S.vote.winner : S.game, mode:ph === 'intro' && S.game !== 'hot' ? 'intro' : ph === 'podium' ? 'podium' : ph === 'scores' ? 'win' : 'play', players:top });
+    if(!window.Stage || !S) return; const ph = S.phase, art = p => ({ color:p.color, photo:!!p.photo, src:p.photo ? `${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}` : 'data:image/svg+xml;utf8,' + encodeURIComponent(Chars.svg(S.avatars.indexOf(p.avatar), p.color, 'happy').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="276" ')) }), rank = [...S.players].filter(p => !p.gone).sort((a, b) => b.score - a.score), top = rank.slice(0, 3).map(art);
+    Stage.set({ lobby:['lobby', 'menu', 'vote'].includes(ph), color:bgFor(), game:ph === 'vote_r' ? 'gold' : S.game, mode:ph === 'intro' && S.game !== 'hot' ? 'intro' : ph === 'podium' ? 'podium' : ph === 'scores' ? 'win' : 'play', players:top, ph, crew:rank.filter(p => !p.late).map(p => Object.assign(art(p), { name:p.name })) });
   }
   function modal(html){ const m = $('#modal'); m.innerHTML = `<div class="mcard sticker">${html}</div>`; m.hidden = false; m.onclick = e => { if(e.target === m || e.target.closest('[data-x]')) m.hidden = true; }; return m; }
   function kickCard(pid){
@@ -223,14 +224,14 @@ const TV = (() => {
   }
   function settings(){
     const seg = (k, o) => `<div class="seg" data-s="${k}">${o.map(([v, n]) => `<button data-v="${v}" class="${(k === 'bold' ? (S.cfg.bold ? '1' : '0') : S.cfg[k]) === v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-    const m = modal(`<h2>Game settings</h2><label>Timers</label>${seg('pace', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']])}<label>Game length</label>${seg('len', [['short', 'Short'], ['normal', 'Normal'], ['long', 'Long']])}<label>Prompts</label>${seg('bold', [['0', 'Everyone'], ['1', 'Bolder']])}<small>Bolder adds exes, bad decisions and darker jokes to Meme Deck, Most Likely To and Quip Clash.</small><label>Sound effects</label><div class="seg" data-sv>${[[0, 'Off'], [.35, 'Quiet'], [.7, 'Normal'], [1, 'Loud']].map(([v, n]) => `<button data-v="${v}" class="${Snd.vol === v ? 'on' : ''}">${n}</button>`).join('')}</div><label>Monty, your host</label><div class="seg" data-hv>${[[0, 'Off'], [.45, 'Quiet'], [.9, 'Normal'], [1, 'Loud']].map(([v, n]) => `<button data-v="${v}" class="${Host.vol === v ? 'on' : ''}">${n}</button>`).join('')}</div><small>${Host.live_on ? 'Monty can say your names and answers.' : 'Monty is using recorded lines only. Names turn on once the server has set up his voice.'}</small><p class="keys"><kbd>V</kbd> voice <kbd>Space</kbd> pause <kbd>→</kbd> skip <kbd>F</kbd> full screen <kbd>S</kbd> showcase</p><button class="btn ghost" data-u>Unblock removed phones</button><button class="btn big" data-x>Done</button><a class="crd" href="https://github.com/driftlinegame/FormulaD/blob/main/party/CREDITS.md" target="_blank" rel="noopener">Art credits</a>`);
-    m.querySelectorAll('[data-s] button').forEach(b => b.onclick = () => { const k = b.parentNode.dataset.s; Net.send({ t:'cfg', [k]:b.dataset.v }); b.parentNode.querySelectorAll('button').forEach(q => q.classList.toggle('on', q === b)); }); m.querySelectorAll('[data-hv] button').forEach(b => b.onclick = () => { Host.vol = +b.dataset.v; m.querySelectorAll('[data-hv] button').forEach(q => q.classList.toggle('on', q === b)); Host.stop(); Host.say('wow'); }); m.querySelectorAll('[data-sv] button').forEach(b => b.onclick = () => { Snd.unlock(); Snd.vol = +b.dataset.v; m.querySelectorAll('[data-sv] button').forEach(q => q.classList.toggle('on', q === b)); Snd.play('tada', { once:200 }); }); m.querySelector('[data-u]').onclick = () => { Net.send({ t:'unblock' }); toast('Everyone can join again'); };
+    const m = modal(`<h2>Game settings</h2><label>Timers</label>${seg('pace', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']])}<label>Game length</label>${seg('len', [['short', 'Short'], ['normal', 'Normal'], ['long', 'Long']])}<label>Prompts</label>${seg('bold', [['0', 'Everyone'], ['1', 'Bolder']])}<small>Bolder adds exes, bad decisions and darker jokes to Meme Deck, Slide into DMs, Most Likely To and Quip Clash.</small><label>Sound effects</label><div class="seg" data-sv>${[[0, 'Off'], [.35, 'Quiet'], [.7, 'Normal'], [1, 'Loud']].map(([v, n]) => `<button data-v="${v}" class="${Snd.vol === v ? 'on' : ''}">${n}</button>`).join('')}</div><label>Monty, your host</label><div class="seg" data-hv>${[[0, 'Off'], [.45, 'Quiet'], [.9, 'Normal'], [1, 'Loud']].map(([v, n]) => `<button data-v="${v}" class="${Host.vol === v ? 'on' : ''}">${n}</button>`).join('')}</div><label>How much he talks</label><div class="seg" data-ht>${[['less', 'Less'], ['more', 'More']].map(([v, n]) => `<button data-v="${v}" class="${store.get('hosttalk', 'less') === v ? 'on' : ''}">${n}</button>`).join('')}</div><small>${Host.live_on ? 'Monty can say your names and answers.' : 'Monty is using recorded lines only. Names turn on once the server has set up his voice.'}</small><p class="keys"><kbd>V</kbd> voice <kbd>Space</kbd> pause <kbd>→</kbd> skip <kbd>F</kbd> full screen <kbd>S</kbd> showcase</p><button class="btn ghost" data-u>Unblock removed phones</button><button class="btn big" data-x>Done</button><a class="crd" href="https://github.com/driftlinegame/FormulaD/blob/main/party/CREDITS.md" target="_blank" rel="noopener">Art credits</a>`);
+    m.querySelectorAll('[data-s] button').forEach(b => b.onclick = () => { const k = b.parentNode.dataset.s; Net.send({ t:'cfg', [k]:b.dataset.v }); b.parentNode.querySelectorAll('button').forEach(q => q.classList.toggle('on', q === b)); }); m.querySelectorAll('[data-hv] button').forEach(b => b.onclick = () => { Host.vol = +b.dataset.v; m.querySelectorAll('[data-hv] button').forEach(q => q.classList.toggle('on', q === b)); Host.stop(); Host.say('wow'); }); m.querySelectorAll('[data-sv] button').forEach(b => b.onclick = () => { Snd.unlock(); Snd.vol = +b.dataset.v; m.querySelectorAll('[data-sv] button').forEach(q => q.classList.toggle('on', q === b)); Snd.play('tada', { once:200 }); }); m.querySelectorAll('[data-ht] button').forEach(b => b.onclick = () => { store.set('hosttalk', b.dataset.v); m.querySelectorAll('[data-ht] button').forEach(q => q.classList.toggle('on', q === b)); }); m.querySelector('[data-u]').onclick = () => { Net.send({ t:'unblock' }); toast('Everyone can join again'); };
   }
   /* the animated 3D reel: runs over the lobby, says hi to people who join, and gets out of the way when a game starts */
   let reel = null, showPh = '', seen = [];
   function showcase(){
     if(reel || !S) return; showPh = S.phase; seen = S.players.map(p => p.pid); reel = {}; $('#modal').hidden = true;
-    import('./showcase.js?v=6.2').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
+    import('./showcase.js?v=7.0').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
   }
   function showTick(){ if(!reel || !reel.running) return; if(S.phase !== showPh) return reel.stop(); S.players.forEach(p => { if(!seen.includes(p.pid)){ seen.push(p.pid); reel.joined(`${av(p, '', 'happy')}<span>${esc(p.name)} is in!</span>`); } }); }
   function host(){
@@ -238,7 +239,7 @@ const TV = (() => {
     const ph = S.phase, inGame = !['lobby', 'menu', 'podium'].includes(ph);
     const sig = ph + inGame + S.paused; if(hb.dataset.sig === sig) return; hb.dataset.sig = sig;
     hb.innerHTML = (inGame ? `<button data-h="pause">${S.paused ? 'Resume' : 'Pause'}</button><button data-h="skip">Skip</button><button data-h="menu">Menu</button>`
-      : `<button data-h="addbot">+ Bot</button>${ph === 'podium' ? '<button data-h="menu">Menu</button><button data-h="reset">New night</button>' : '<button data-h="podium">End the night</button>'}<button data-h="show">Showcase</button>`) + '<button data-h="set">Settings</button><button data-h="full">Full screen</button>';
+      : `<button data-h="addbot">+ Bot</button>${ph === 'podium' ? '<button data-h="menu">Menu</button><button data-h="reset">New night</button>' : '<button data-h="podium">End the night</button>'}<button data-h="hall">Leaderboard</button><button data-h="show">Showcase</button>`) + '<button data-h="set">Settings</button><button data-h="full">Full screen</button>';
     hb.querySelectorAll('button').forEach(b => b.onclick = () => {
       const h = b.dataset.h; b.blur();
       if(h === 'show') return showcase(); if(h === 'set') return settings(); if(h === 'full') return full();
@@ -254,7 +255,7 @@ const TV = (() => {
     host(); showTick(); $('#paused').hidden = !S.paused;
     const key = S.phase + '|' + (S.ep || 0) + '|' + (S.round || '') + '|' + (S.quip ? S.quip.idx : '') + '|' + (S.game || '');
     const st = $('#stage');
-    if(key !== shown){ const big = shown.split('|')[0] !== S.phase && /^(lobby|menu|vote|intro|scores|podium)$/.test(S.phase); shown = key; lastT = -1; timers.forEach(clearTimeout); timers = []; st.innerHTML = ''; st.className = 'stage ph-' + S.phase; if(big){ wipe(); Snd.play('wipe'); } st.style.setProperty('--gc', bgFor()); enter(st); stage(); Host.cue(); }
+    if(key !== shown){ const big = shown.split('|')[0] !== S.phase && /^(lobby|menu|vote|intro|scores|podium)$/.test(S.phase); shown = key; lastT = -1; timers.forEach(clearTimeout); timers = []; st.innerHTML = ''; st.className = 'stage ph-' + S.phase; G7.closeHall(); if(big && S.phase !== 'scores'){ wipe(); Snd.play('wipe'); } else if(big) Snd.play('whoosh'); st.style.setProperty('--gc', bgFor()); enter(st); stage(); Host.cue(); }
     else update(st);
   }
   function wipe(){                                               // slanted panels slam across with the game's 3D icon in the middle
@@ -272,23 +273,23 @@ const TV = (() => {
     if(l <= 5 && l !== lastT && l > 0 && /_q$|_w$|_v$|_vote$|_fw$|_fv$|guess$|_clue$|^cap_p$|^meme_[mcjf]$/.test(S.phase)){ lastT = l; Snd.play(l % 2 ? 'tick' : 'tock'); const r = $('#tring'); r && FX.at(r, 'ring', '#ff3b4e', 9); }
   }
   const pills = (ids, cls = 'done') => `<div class="pills">${S.players.filter(p => !p.late && !p.gone).map(p => `<span data-who="${p.pid}" class="pill ${ids.includes(p.pid) ? cls : ''}">${av(p)}<b>${esc(p.name)}</b></span>`).join('')}</div>`;
-  function head(title, sub = ''){ const g = GAMES[S.game]; return `<div class="ghead"><span class="gtag" style="--c:${g ? g.color : '#fff'}">${g ? ic(S.game) + g.name : ''}${S.game === 'geo' && S.geo && S.geo.region ? ' · ' + (S.geo.region === 'world' ? 'World' : REGION[S.geo.region][0]) : ''}${S.rounds ? ` · ${Math.min(S.round, S.rounds)}/${S.rounds}` : ''}</span>${title ? `<h2>${title}</h2>` : ''}${sub}</div>`; }
+  function head(title, sub = ''){ const g = GAMES[S.game]; return `<div class="ghead"><span class="gtag" style="--c:${g ? g.color : '#fff'}">${g ? ic(S.game) + g.name : ''}${S.game === 'geo' && S.geo && S.geo.region ? ' · ' + (S.geo.region === 'world' ? 'World' : REGION[S.geo.region][0]) : ''}${S.rounds > 1 ? ` · ${Math.min(S.round, S.rounds)}/${S.rounds}` : ''}</span>${title ? `<h2>${title}</h2>` : ''}${sub}</div>`; }
 
   const row = (p, info, pts, bull, cls = '', extra = '') => `<div class="wrow ${cls}" data-pid="${p.pid}" style="--c:${p.color}">${av(p, '', pts > 0 ? 'happy' : 'sad')}<b>${esc(p.name)}</b><small>${info}</small>${extra}<span class="${bull ? 'bull' : ''}">${pts ? '+' + pts : 'miss'}</span></div>`;
   function show(pid){ const r = document.querySelector(`.wrow[data-pid="${pid}"]`); if(!r) return; r.classList.add('in'); if(r.querySelector('.bull')) later(260, () => FX.at(r.querySelector('.bull'), 'burst', { n:12, power:.7, r:7 })); }
   const ctx = () => ({ head, later, timerHtml, update, row, show, redo:() => { shown = ''; render(); } });
   function enter(st){
     const ph = S.phase, g = GAMES[S.game];
-    if(G6.tv(st, ctx()) || G5.tv(st, ctx()) || G4.tv(st, ctx()) || G3.tv(st, ctx())) return;
+    if(G7.tv(st, ctx()) || G6.tv(st, ctx()) || G5.tv(st, ctx()) || G4.tv(st, ctx()) || G3.tv(st, ctx())) return;
     if(ph === 'lobby' || ph === 'menu'){
       const url = joinUrl();
       const sorted = [...S.players].sort((a, b) => b.score - a.score);
       st.innerHTML = `<div class="lobby">
         <div class="lleft"><h1 class="wordmark big">SCODE<b>PARTY</b></h1>
           <div class="joinbox sticker"><div id="qr" class="qr"></div><div><span>Join on your phone</span><b class="bigcode">${S.code}</b><small>${esc(url.replace(/^https?:\/\//, ''))}</small></div></div>
-          <div class="nightbar sticker ${S.night ? 'on' : ''}"><button id="nightbtn"><i></i></button><div><b>Party Night ${S.night ? 'ON' : 'OFF'}</b><small>${S.night ? 'After every game, phones vote on the next one.' : 'Turn on to let phones vote on each next game.'}</small></div>
+          <div class="nightbar sticker ${S.night ? 'on' : ''}"><button id="nightbtn"><i></i></button><div><b>Non-stop show ${S.night ? 'ON' : 'OFF'}</b><small>${S.night ? 'Phones vote on the next game while the scores are up.' : 'Come back to this menu after every game.'}</small></div>
             <button class="btn vote" id="votebtn">Let the phones vote</button></div></div>
-        <div class="lmid"><h3 class="label">OR PICK A GAME</h3><div class="gamecards">${Object.entries(GAMES).map(([k, x], i) => `<button class="gcard${G6.KEYS.includes(k) ? ' isnew' : ''} sticker${(S.played || []).includes(k) ? ' played' : ''}" data-g="${k}" style="--c:${x.color};animation-delay:${i * .06}s">${ic(k)}<b>${x.name}</b><small>${x.blurb}</small>${(S.played || []).includes(k) ? '<em>played</em>' : ''}</button>`).join('')}<button class="gcard sticker surprise" id="surp" style="--c:var(--ink);animation-delay:.7s">${ic('cube')}<b>Surprise me</b><small>Picks a game you haven't played tonight.</small></button></div>
+        <div class="lmid"><h3 class="label">OR PICK A GAME</h3><div class="gamecards">${HEAD7.concat(Object.keys(GAMES).filter(k => !HEAD7.includes(k))).map(k => [k, GAMES[k]]).map(([k, x], i) => `<button class="gcard${k === 'dm' ? ' isnew' : ''}${HEAD7.includes(k) ? ' head7' : ''} sticker${(S.played || []).includes(k) ? ' played' : ''}" data-g="${k}" style="--c:${x.color};animation-delay:${i * .06}s">${ic(k)}<b>${x.name}</b><small>${x.blurb}</small>${(S.played || []).includes(k) ? '<em>played</em>' : ''}</button>`).join('')}<button class="gcard sticker surprise" id="surp" style="--c:var(--ink);animation-delay:.7s">${ic('cube')}<b>Surprise me</b><small>Picks a game you haven't played tonight.</small></button></div>
           <p class="hint">${S.players.length < 3 ? 'Need at least 3 players to start.' : 'Click a game, or let the phones vote!'} Click a player's name to remove them.</p></div>
         <div class="lright sticker"><h3>${ph === 'menu' ? 'Tonight\'s standings' : `Players <span>${S.players.length}/12</span>`}</h3><div class="plist" id="plist"></div></div></div>`;
       try{ new QRCode($('#qr'), { text:url, width:180, height:180, colorDark:'#1b1033', colorLight:'#ffffff' }); }catch(e){ $('#qr').textContent = S.code; }
@@ -334,8 +335,8 @@ const TV = (() => {
       later(19000, () => step(4));
       return;
     }
-    if(ph === 'intro'){
-      
+    if(ph === 'intro') return G7.intro(st, ctx());
+    if(0){
       st.innerHTML = `<div class="intro i3" style="--c:${g.color}">${ic(S.game, 'bigicon')}<h1>${g.name.split(' ').map((w, j, all) => { const at = all.slice(0, j).join(' ').length; return `<em class="w4">${[...w].map((c, i) => `<span style="animation-delay:${.25 + (at + i) * .035}s">${esc(c)}</span>`).join('')}</em>`; }).join(' ')}</h1><ol>${g.rules.map((r, i) => `<li style="animation-delay:${.6 + i * .5}s">${r}</li>`).join('')}</ol>${timerHtml()}</div>`;
       return;
     }
@@ -535,7 +536,7 @@ const TV = (() => {
       const rows = [...S.players].sort((a, b) => b.score - a.score), before = [...S.players].sort((a, b) => (b.score - b.last) - (a.score - a.last)).map(p => p.pid), wn = (S.winners || []).map(P).filter(Boolean), many = rows.length > 8;
       st.innerHTML = `<div class="scores s3 ${many ? 'many' : ''}"><div class="swin3">${wn.length ? `<small>${g ? g.name.toUpperCase() : ''} CHAMPION${wn.length > 1 ? 'S' : ''}</small><div class="wfaces">${wn.slice(0, 3).map(p => av(p, 'mega', 'happy')).join('')}</div><b>${wn.map(p => esc(p.name)).join(' & ')}</b><span>+${wn[0].last} this game</span>` : '<b>No points this time!</b>'}</div>
         <div class="board sticker"><h3>TONIGHT'S STANDINGS</h3><div class="sboard" style="--n:${rows.length}">${rows.map((p, k) => { const o = before.indexOf(p.pid), up = o - k; return `<div class="srow" data-who="${p.pid}" style="--c:${p.color};--from:${o};--to:${k}"><span class="rk">${k + 1}</span>${av(p, '', k ? 'ok' : 'happy')}<b>${esc(p.name)}</b><span class="wins">${p.wins ? ic('trophy') + p.wins : ''}</span><em>${up > 0 ? `<i class="mv up">▲${up}</i>` : up < 0 ? `<i class="mv dn">▼${-up}</i>` : ''}</em><span class="pts" data-a="${p.score - p.last}" data-b="${p.score}">${p.score - p.last}</span></div>`; }).join('')}</div></div>
-        <div class="snext">${S.night ? 'Phones vote on the next game in' : 'Back to the menu in'} ${timerHtml()}</div></div>`;
+        ${S.vote ? G7.nextUp() : ''}<div class="snext">${S.vote ? 'Next game in' : 'Back to the menu in'} ${timerHtml()}</div></div>`; G7.votes();
       later(700, () => { FX.speed('rgba(255,255,255,.35)', innerWidth * .3, innerHeight * .45); FX.at(st.querySelector('.wfaces'), 'burst', { n:46 }); });
       later(1700, () => { const b = st.querySelector('.sboard'); b && b.classList.add('go'); st.querySelectorAll('.pts').forEach(e => { const a = +e.dataset.a, z = +e.dataset.b, t0 = performance.now(), f = t => { if(!e.isConnected) return; const k = Math.min(1, (t - t0) / 1100); e.textContent = Math.round(a + (z - a) * (1 - Math.pow(1 - k, 3))); if(k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }); });
       if(wn.length) later(2600, () => FX.cannons(70));
@@ -576,11 +577,11 @@ const TV = (() => {
       const merged = Object.assign({}, liveSrc);
       for(const [pid, v] of Object.entries(merged)){ const n = st.querySelector('.lv-' + pid); if(n){ n.style.setProperty('--rot', ((v - 50) * 1.8).toFixed(1) + 'deg'); n.classList.add('in'); n.classList.toggle('locked', (S.wave ? S.wave.guessed : S.hot.done).includes(pid)); } }
     }
-    if(ph === 'meme_m' || ph === 'meme_v') return void G6.who(ph);
+    if(ph === 'intro' || ph === 'scores') return void G7.who(ph); if(ph === 'meme_m' || ph === 'meme_v') return void G6.who(ph);
     if(ph === 'hilo_q'){ document.querySelectorAll('.cm').forEach(e => e.classList.toggle('locked', S.hilo.done.includes(e.dataset.c))); return; }
     const who = $('#who'); if(!who) return;
     let done = [];
-    const w3 = G6.who(ph) || G4.who(ph) || G3.who(ph);
+    const w3 = G7.who(ph) || G6.who(ph) || G4.who(ph) || G3.who(ph);
     if(w3) done = w3;
     else if(ph === 'vote') done = S.vote.voted;
     else if(ph === 'mlt_q') done = S.mlt.voted;
@@ -652,7 +653,7 @@ const Phone = (() => {
   function revealMs(){
     const ph = S.phase, n = o => Object.keys(o || {}).length;
     return ({ wave_r:() => 3600 + n(S.wave.guesses) * 700, hot_r:() => 2800 + n(S.hot.ops) * 450, scale_r:() => 4200 + n(S.scale.guesses) * 200, geo_r:() => 4200 + n(S.geo.guesses) * 200, price_r:() => 3000 + n(S.price.guesses) * 260, hilo_r:() => 2100, lm_r:() => 1200, an_r:() => 1500 + Object.keys(S.an.res.votes).length * 330, pl_r:() => 2300 + S.pl.res.order.length * 1700, so_r:() => 900, ms_br:() => 1500, ms_fr:() => 1700, rush_r:() => 700 + n(S.rush.res.vals) * 330, sketch_r:() => 1700 + (S.sketch.reveal.length - 1) * 2800,
-      fib_r:() => 2300 + (S.fib.reveal.length - 1) * 3200, mlt_r:() => 3000, quip_r:() => 1200, quip_fr:() => 1400, imp_r:() => 4200 + n(S.imp.res.votes) * 400, imp_gr:() => 600 }[ph] || (() => G6.reveal(ph)))();
+      fib_r:() => 2300 + (S.fib.reveal.length - 1) * 3200, mlt_r:() => 3000, quip_r:() => 1200, quip_fr:() => 1400, imp_r:() => 4200 + n(S.imp.res.votes) * 400, imp_gr:() => 600 }[ph] || (() => G7.reveal(ph) || G6.reveal(ph)))();
   }
   function ring(prof, size = 46){ const k = prof ? prof.into / prof.need : 0, c = 2 * Math.PI * 19; return `<svg class="lvr" viewBox="0 0 44 44" style="width:${size}px;height:${size}px"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" class="on" style="stroke-dasharray:${c};stroke-dashoffset:${c * (1 - k)}"/><text x="22" y="27.5">${prof ? prof.lv : 1}</text></svg>`; }
   function joinScreen(root){
@@ -691,12 +692,13 @@ const Phone = (() => {
     const p = P(me), y = S.you || {}, ph = S.phase, isRes = /_r$|_fr$|_br$/.test(ph) && ph !== 'vote_r' && !(ph === 'an_r' && !S.an.res.over); shell(root, p);
     $('#ppause').hidden = !S.paused; document.body.style.setProperty('--bg', bgFor()); document.body.dataset.ph = ph; Pat.phone(['lobby', 'menu', 'vote', 'vote_r'].includes(ph) ? 'lobby' : ['scores', 'podium'].includes(ph) ? 'gold' : S.game, bgFor()); document.body.dataset.game = ['lobby', 'menu', 'vote', 'vote_r', 'scores', 'podium'].includes(ph) ? '' : S.game || ''; header(p, isRes && !p.late);
     const mk = ph + S.round + 'e' + (S.ep || 0) + (S.wave ? S.wave.round : '') + (S.sketch ? S.sketch.art : ''); if(mk !== memKey){ memKey = mk; const keep = { sk:mem.sk, skFor:mem.skFor, skc:mem.skc, skw:mem.skw }; mem = keep; draft = ph === 'quip_w' && draft._q ? draft : { _q:ph === 'quip_w' }; Phone._dv = Phone._gv = null; $('#tbar')._tot = 0; window.scrollTo(0, 0); }
-    const pb = $('#pb'), y2 = Object.assign({}, y, { prof:ph === 'lobby' || ph === 'menu' ? y.prof : 0, rp:0, xp:0 }), key = mk + '|' + (S.quip ? S.quip.idx : '') + '|' + JSON.stringify(y2) + '|' + (ph === 'lobby' || ph === 'menu' ? p.photo + JSON.stringify(S.players.map(q => [q.avatar, q.color, q.name])) + S.phase : '');
+    const pb = $('#pb'), y2 = Object.assign({}, y, { gvote:ph === 'scores' ? 0 : y.gvote, lines:0, prof:ph === 'lobby' || ph === 'menu' ? y.prof : 0, rp:0, xp:0 }), key = mk + '|' + (S.quip ? S.quip.idx : '') + (ph === 'imp_talk' ? S.imp.talked.includes(me) : '') + '|' + JSON.stringify(y2) + '|' + (ph === 'lobby' || ph === 'menu' ? p.photo + JSON.stringify(S.players.map(q => [q.avatar, q.color, q.name])) + S.phase : '');
     if(isRes && !p.late) return result(pb, p); clearTimeout(resT); resKey = '';
     if(key === shown) return;
     const act = document.activeElement, typing = act && /TEXTAREA|INPUT/.test(act.tagName) && act.type !== 'file' && act.value; if(typing && (ph === 'lobby' || ph === 'menu') && ph === shown.split(/\d|null|undefined/)[0]) return;     // never wipe a name while they're typing it
     const fresh = shown.split('|')[0] !== mk; shown = key; if(fresh){ pb.classList.remove('in'); void pb.offsetWidth; pb.classList.add('in'); }
     if(p.late && !['lobby', 'menu', 'scores', 'podium', 'intro'].includes(ph)){ pb.innerHTML = look('You joined mid-game', 'You\'ll play from the next game. Watch the TV!'); return; }
+    if(G7.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;
     if(G6.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;
     if(G4.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;
     if(G5.phone(pb, { look, tap, mem, redo:() => { shown = ''; render(); } })) return;
@@ -707,7 +709,7 @@ const Phone = (() => {
       pb.innerHTML = `<section class="pcard"><div class="pc1"><label class="pcav">${av(p, 'xl', 'happy')}<input type="file" accept="image/*" id="photoin"><i><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z" fill="#fff" stroke="#16131f" stroke-width="2.4" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="#38c6ff" stroke="#16131f" stroke-width="2.4"/></svg></i></label><div><input id="rn" maxlength="14" value="${esc(p.name)}" aria-label="Your name" enterkeyhint="done">${f ? `<b class="ttl">${esc(f.title)}</b>` : ''}</div></div>
           ${f ? `<div class="xpr">${ring(f)}<div><div class="xpb"><i style="width:${f.into / f.need * 100}%"></i></div><small>${f.need - f.into} XP to level ${f.lv + 1}</small></div></div><div class="pst"><div><b>${f.games}</b><small>Games</small></div><div><b>${f.wins}</b><small>Wins</small></div><div><b>${f.best}</b><small>Best game</small></div></div>` : ''}</section>${Secret.card()}
         <h3 class="ph3">Pick your character</h3><div class="avgrid">${S.avatars.map((a, i) => `<button data-a="${a}" class="${a === p.avatar && !p.photo ? 'sel' : ''}" ${taken.has(a) ? 'disabled' : ''}>${Chars.svg(i, p.color, a === p.avatar ? 'happy' : 'ok')}</button>`).join('')}</div>
-        <h3 class="ph3">Colour</h3><div class="colgrid">${S.colors.map(c => `<button data-c="${c}" style="background:${c}" class="${c === p.color ? 'sel' : ''}" ${takenC.has(c) ? 'disabled' : ''} aria-label="Colour"></button>`).join('')}</div>${p.photo ? '<button class="linkbtn" id="photoclr">Remove my photo and use a character</button>' : ''}<div class="waitcard"><i></i><i></i><i></i> The host is picking a game</div>`;
+        <h3 class="ph3">Colour</h3><div class="colgrid">${S.colors.map(c => `<button data-c="${c}" style="background:${c}" class="${c === p.color ? 'sel' : ''}" ${takenC.has(c) ? 'disabled' : ''} aria-label="Colour"></button>`).join('')}</div>${p.photo ? '<button class="linkbtn" id="photoclr">Remove my photo and use a character</button>' : ''}<button class="btn hall7b" id="hallb">All-time leaderboard</button><div class="waitcard"><i></i><i></i><i></i> The host is picking a game</div>`; $('#hallb').onclick = () => Net.send({ t:'hall' });
       $('#photoin').onchange = e => { const f = e.target.files && e.target.files[0]; if(f) uploadPhoto(f); }; const rn = $('#rn'); rn.onchange = () => { const v = rn.value.trim(); if(v && v !== p.name){ Me.set('name', v); Net.send({ t:'rename', name:v }); } rn.blur(); }; rn.onkeydown = e => { if(e.key === 'Enter') rn.blur(); };
       Secret.wire(); const pc = $('#photoclr'), noPhoto = () => { Me.set('photo', null); Net.send({ t:'photo_clear' }); }; if(pc) pc.onclick = noPhoto;
       pb.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { Me.set('avatar', b.dataset.a); Net.send({ t:'profile', avatar:b.dataset.a }); if(P(me).photo) noPhoto(); FX.at(b, 'burst', { n:10, power:.55, r:9 }); buzz(12); });
@@ -721,7 +723,7 @@ const Phone = (() => {
       return;
     }
     if(ph === 'vote_r'){ const x = GAMES[S.vote.winner]; pb.innerHTML = `<div class="lookcard gnext">${ic(S.vote.winner)}<b>${x.name}</b><span>is up next!</span></div>`; return; }
-    if(ph === 'intro'){ const g = GAMES[S.game]; pb.innerHTML = `<div class="gintro" style="--c:${g.color}">${ic(S.game)}<h2>${g.name}</h2><ol>${g.rules.map((r, i) => `<li style="--i:${i}">${esc(r)}</li>`).join('')}</ol></div>`; return; }
+    if(ph === 'intro'){ const g = GAMES[S.game]; pb.innerHTML = `<div class="gintro" style="--c:${g.color}">${ic(S.game)}<h2>${g.name}</h2>${(S.played || []).includes(S.game) ? '' : `<ol>${g.rules.map((r, i) => `<li style="--i:${i}">${esc(r)}</li>`).join('')}</ol>`}</div><button class="btn big lock" id="rdyb">I'm ready</button>`; $('#rdyb').onclick = e => { Net.send({ t:'ready' }); e.target.textContent = 'Ready! Waiting for the others'; e.target.disabled = true; tap(); }; return; }
     if(ph === 'mlt_q'){
       pb.innerHTML = `<p class="qsmall">${esc(S.mlt.q)}</p>${timer()}${S.mlt.duel ? '<p class="twist ph">⚔️ HEAD TO HEAD</p>' : ''}<div class="vlist">${S.players.filter(q => !q.late && (!S.mlt.duel || S.mlt.duel.includes(q.pid))).map(q => `<button data-v="${q.pid}" class="${y.voted === q.pid ? 'sel' : ''}" style="--c:${q.color}">${av(q)}<b>${esc(q.name)}${q.pid === me ? ' (you)' : ''}</b></button>`).join('')}</div>`;
       pb.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { Net.send({ t:'vote', pid:b.dataset.v }); tap(); });
@@ -762,7 +764,7 @@ const Phone = (() => {
         pb.innerHTML = `${ph === 'imp_talk' ? `<p class="muted center">Clue order: ${i.order.map(pid => esc((P(pid) || {}).name)).join(' → ')}</p>` : ''}
           <div class="secret" id="sec"><div class="front">👆 HOLD to see your secret<small>Category: ${esc(i.cat)}</small></div>
           <div class="back ${y.role}">${y.role === 'imposter' ? `<b>🕵️ YOU'RE THE IMPOSTER</b><small>Category: ${esc(i.cat)}<br>Blend in. Listen to the clues and fake it!</small>` : `<small>The secret word is</small><b>${esc(y.word || '')}</b><small>Category: ${esc(i.cat)}</small>`}</div></div>
-          <p class="muted center">${ph === 'imp_show' ? 'Memorise it. Keep your screen hidden!' : i.mode === 'silent' ? '🤐 ACT OUT your clue when it\'s your turn. No words!' : 'Say ONE word clue when it\'s your turn.'}</p>`;
+          <p class="muted center">${ph === 'imp_show' ? 'Memorise it. Keep your screen hidden!' : i.mode === 'silent' ? '🤐 ACT OUT your clue when it\'s your turn. No words!' : 'Say ONE word clue when it\'s your turn.'}</p>${ph === 'imp_talk' ? `<button class="btn big lock ${i.talked.includes(me) ? 'on7' : ''}" id="tk7">${i.talked.includes(me) ? 'Ready to vote! Waiting for the others' : 'We\'re done, let\'s vote'}</button>` : ''}`; const tk = $('#tk7'); if(tk) tk.onclick = () => { Net.send({ t:'talked' }); tap(); };
         const sec = $('#sec');
         const on = e => { e.preventDefault(); sec.classList.add('open'); try{ navigator.vibrate && navigator.vibrate(20); }catch(x){} }, off = () => sec.classList.remove('open');
         sec.addEventListener('pointerdown', on); sec.addEventListener('pointerup', off); sec.addEventListener('pointerleave', off); sec.addEventListener('pointercancel', off);
@@ -872,7 +874,7 @@ const Phone = (() => {
     }
     if(ph === 'scores'){
       const f = y.prof, win = (S.winners || []).includes(me), k = rankOf(me); pb.innerHTML = `<div class="endcard ${win ? 'win' : ''}">${win ? ic('trophy') : ''}${av(p, 'mega', win || k < 3 ? 'happy' : 'smug')}<h2>${win ? 'YOU WON!' : `${ord(k)} place overall`}</h2><p>+${p.last} points this game</p></div>
-        ${f ? `<div class="xpcard"><div class="xpr"><span id="xr">${ring(f)}</span><div><b>${y.xp ? `+${y.xp} XP` : esc(f.title)}</b><div class="xpb"><i id="xb" style="width:0"></i></div><small id="xs"></small></div></div></div>` : ''}<p class="ph3">${S.night ? 'Next: vote for the next game' : 'Back to the menu soon'}</p>`;
+        ${f ? `<div class="xpcard"><div class="xpr"><span id="xr">${ring(f)}</span><div><b>${y.xp ? `+${y.xp} XP` : esc(f.title)}</b><div class="xpb"><i id="xb" style="width:0"></i></div><small id="xs"></small></div></div></div>` : ''}${S.vote ? `<h3 class="ph3">Vote for the next game</h3><div class="gvlist">${S.vote.opts.map(k => `<button data-gv="${k}" class="gv sticker" style="--c:${GAMES[k].color}">${ic(k)}<div><b>${GAMES[k].name}</b><small>${GAMES[k].blurb}</small></div></button>`).join('')}</div>` : '<p class="ph3">Back to the menu soon</p>'}`; pb.querySelectorAll('[data-gv]').forEach(b => { b.classList.toggle('sel', y.gvote === b.dataset.gv); b.onclick = () => { Net.send({ t:'gvote', g:b.dataset.gv }); pb.querySelectorAll('.gv').forEach(q => q.classList.toggle('sel', q === b)); tap(); }; });
       if(win && xpKey !== S.played.length + 'w'){ setTimeout(() => FX.cannons(50), 1500); }
       if(f && f.xp != null){ let xp = Math.max(0, f.xp - (y.xp || 0)); const lvOf = x => { let n = 1, need = 200; while(x >= need){ x -= need; n++; need = 150 + 50 * n; } return { lv:n, into:x, need }; }, to = f.xp, from = xpKey === String(S.played.length) ? to : xp, t0 = performance.now() + 1300; xpKey = String(S.played.length); let L = lvOf(from).lv; const fr = t => { const xb = $('#xb'); if(!xb) return; const k = Math.max(0, Math.min(1, (t - t0) / 1800)), c = lvOf(from + (to - from) * k); xb.style.width = c.into / c.need * 100 + '%'; $('#xs').textContent = `${Math.round(c.need - c.into)} XP to level ${c.lv + 1}`; if(c.lv > L){ L = c.lv; $('#xr').innerHTML = ring(c); FX.at($('#xr'), 'burst', { n:36 }); FX.text(innerWidth / 2, innerHeight * .3, 'LEVEL ' + c.lv + '!', { size:7, life:2.4 }); buzz([40, 50, 90]); } if(k < 1) requestAnimationFrame(fr); }; requestAnimationFrame(fr); }
       return;

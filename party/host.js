@@ -5,7 +5,7 @@ const Host = (() => {
   let have = null, L = {}, V = {}, q = [], cur = null, vol = +(store.get('hostvol') ?? .9), last = '', used = {}, seen = store.get('montyseen', []) || [], base = {}, streak = {}, cold = {}, lead = null, names = null, alive = null, slowEp = -1, fastEp = -1, hurryEp = -1, lastTalk = Date.now(), idles = 0, facts = {}, wasPaused = false, callT = 0, recent = [], told = {}; const said = [];
   const key = s => { let h = 2166136261; const b = new TextEncoder().encode(s); for(const c of b) h = Math.imul(h ^ c, 16777619) >>> 0; return h.toString(16).padStart(8, '0') + (b.length & 0xfff).toString(16).padStart(3, '0'); };
   const pick = a => a[Math.random() * a.length | 0], chance = p => Math.random() < p, nm = pid => (P(pid) || {}).name || '';
-  async function load(){ face(); const g = f => fetch(`voice/${f}.json?v=6.2`).then(r => r.json()); try{ const [a, b, c] = await Promise.all([g('have'), g('lines'), g('live')]); have = new Set(a); L = b; V = c; }catch(e){ have = new Set(); } }
+  async function load(){ face(); const g = f => fetch(`voice/${f}.json?v=7.0`).then(r => r.json()); try{ const [a, b, c] = await Promise.all([g('have'), g('lines'), g('live')]); have = new Set(a); L = b; V = c; }catch(e){ have = new Set(); } }
   const url = (t, keep) => have.has(key(t)) ? `voice/${key(t)}.ogg?v=5.1` : S && S.voice && store.get('host') ? `${Server.base}/say?room=${S.code}&k=${store.get('host').key}${keep ? '' : '&e=' + S.ep}&t=${encodeURIComponent(t)}` : null;
 
   /* ------------------------------------------------------------ talking
@@ -51,7 +51,7 @@ const Host = (() => {
   /* ------------------------------------------------------------ sounds for each screen */
   const pts = o => Object.values(o || {}), T = () => Phone.revealMs(), after = (ms, id, fn) => setTimeout(() => { if(S && S.phase + S.ep === id) fn(); }, ms);
   function sound(ph, id){
-    const at = (ms, n, o) => after(ms, id, () => Snd.play(n, o)), dbl = S.rounds && S.round === S.rounds && S.rounds > 1; if(!/^(quip_v|quip_r)$/.test(ph)) Snd.quiet(); if(G6.sounds(ph, at, Snd.drum, (ms, fn) => after(ms, id, fn))) return;
+    const at = (ms, n, o) => after(ms, id, () => Snd.play(n, o)), dbl = S.rounds && S.round === S.rounds && S.rounds > 1; if(!/^(quip_v|quip_r)$/.test(ph)) Snd.quiet(); if(G7.sounds(ph, at, Snd.drum)) return; if(G6.sounds(ph, at, Snd.drum, (ms, fn) => after(ms, id, fn))) return;
     const end = (t, p) => { const v = pts(p), hit = v.some(x => x >= 200), none = v.length && !v.some(x => x > 0); Snd.drum(t - 120, null); at(t - 120, none ? (chance(.4) ? 'crickets' : 'sad') : hit ? 'tada' : 'hit2', none ? { g:.8 } : {}); if(!none) at(t + 130, hit ? 'cheer' : 'clap', { g:hit ? .9 : .7 }); };
     if(ph === 'intro') return at(120, 'theme'); if(ph === 'vote' || ph === 'geo_v') return at(200, 'spin'); if(ph === 'vote_r') return Snd.drum(620, 'tada'); if(ph === 'geo_vr') return Snd.drum(S.geo.tie ? 3000 : 600, 'tada');
     if(ph === 'scores'){ at(500, 'clap'); return void at(2450, 'tada'); } if(ph === 'podium'){ Snd.drum(2900, null); at(2850, 'win'); return void at(9800, 'ovation', { g:.7 }); }
@@ -75,10 +75,10 @@ const Host = (() => {
     if(!S) return; const ph = S.phase, id = ph + S.ep; if(id === last) return; const was = last; last = id; if(cur && !cur._keep) stop();          /* everybody locked in early: he drops the instructions and moves on */ q = q.filter(x => x.keep); sound(ph, id); if(!have) return snap(ph);
     const dbl = S.rounds && S.round === S.rounds && S.rounds > 1, c = k => (dbl ? 1300 : 0) + k;
     if(ph === 'lobby' || ph === 'menu'){ streak = {}; cold = {}; return snap(ph); }
-    if(ph === 'intro'){ const again = (S.played || []).includes(S.game), done = () => S && S.phase + S.ep === id && !S.paused && Net.send({ t:'pace', cut:1, ms:again ? 1200 : 2200 }); say(again ? 'again' : 'i_' + S.game, { due:1500, cut:1, end:done, cap:false }); lead = null; streak = {}; cold = {}; alive = null; told = {}; return snap(ph); }
-    if(/^(cap|meme)_/.test(ph)) return snap(ph);          /* photo games: the pictures do the talking */
+    if(ph === 'intro'){ const again = (S.played || []).includes(S.game), done = null; say(again ? 'again' : 'i_' + S.game, { due:1500, cut:1, end:done, cap:false }); lead = null; streak = {}; cold = {}; alive = null; told = {}; return snap(ph); }
+    if(/^(cap|meme|dm)_/.test(ph)) return snap(ph);          /* photo games: the pictures do the talking */
     if(ph === 'vote_r') return void say(`${GAMES[S.vote.winner].name}!`, { due:800 }); if(ph === 'geo_vr') return void say(`${REGION[S.geo.region][0]} it is!`, { due:S.geo.tie ? 3300 : 800 });
-    if(ph === 'scores'){ say('scores', { due:500 }); const w = (S.winners || []).filter(P), g = GAMES[S.game] ? GAMES[S.game].name.replace('2.0', 'two point oh') : 'it'; if(w.length === 1) live('winner', { n:nm(w[0]), g }, { due:2700 }); else if(w.length > 1) live('winners', { n:nm(w[0]), m:nm(w[1]) }, { due:2700 }); const h = people(), lo = h.length > 2 && [...h].sort((a, b) => a.last - b.last)[0]; if(lo && w.length && !w.includes(lo.pid) && chance(.75)) live('loser', { n:lo.name }, { due:6200, then:chance(.4) ? 'sad' : 'laugh2' }); return; }
+    if(ph === 'scores'){ if(!less()) say('scores', { due:500 }); const w = (S.winners || []).filter(P), g = GAMES[S.game] ? GAMES[S.game].name.replace('2.0', 'two point oh') : 'it'; if(w.length === 1) live('winner', { n:nm(w[0]), g }, { due:less() ? 900 : 2700 }); else if(w.length > 1) live('winners', { n:nm(w[0]), m:nm(w[1]) }, { due:2700 }); const h = people(), lo = h.length > 2 && [...h].sort((a, b) => a.last - b.last)[0]; if(lo && w.length && !w.includes(lo.pid) && !less() && chance(.75)) live('loser', { n:lo.name }, { due:6200, then:chance(.4) ? 'sad' : 'laugh2' }); return; }
     if(ph === 'podium'){ const t = [...S.players].sort((a, b) => b.score - a.score)[0]; say('podium', { due:200, keep:1, cut:1 }); if(t && t.score) live('night', { n:t.name, k:t.score }, { due:3600, keep:1, then:'ovation' }); (S.awards || []).slice(0, 3).forEach((a, i) => P(a.pid) && live('trophy', { x:a.title, n:nm(a.pid) }, { due:9000 + i * 2600, keep:1, then:'clap' })); say('bye', { due:19000, keep:1 }); return; }
     if(/(_r|_gr|_fr|_br)$/.test(ph)) return react(ph, id);
     if(dbl && /_q$|_w$|_d$|_clue$|_i$/.test(ph) && !/^quip_w|^ms_|^an_|^sketch_/.test(ph) && !told.dbl){ told.dbl = 1; say('double', { due:250 }); }
@@ -88,13 +88,15 @@ const Host = (() => {
     if(ph === 'wave_clue'){ if(!live('wave_psy', { n:nm(S.wave.psychic) }, { due:c(500) })) say('clue', { due:c(500) }); return snap(ph); } if(ph === 'wave_guess'){ if(!live('wave_clue', { n:nm(S.wave.psychic), x:S.wave.clue }, { due:400 })) say('spin', { due:400 }); return snap(ph); }
     if(ph === 'lm_i'){ say(S.lm.op.text, { due:600 }); live('lm_pick', { n:nm(S.lm.A), m:nm(S.lm.B) }, { due:1400 }); return snap(ph); } if(ph === 'an_go') return void say('an_hold', { due:4700 }); if(ph === 'an_talk'){ say('an_talk', { due:300 }); return void say(G4.SAY[S.an.kind] + S.an.inst + '.', { due:900 }); }
     if(ph === 'pl_a'){ told.pl = (told.pl || 0) + 1; return void (told.pl % 3 === 1 && say('pl_talk', { due:2600 })); } if(ph === 'imp_guess'){ const g = S.imp.res && S.imp.res.accused; if(!live('imp_guess', { n:nm(Array.isArray(g) ? g[0] : (S.imp.imps || [])[0]) }, { due:400 })) say('reveal', { due:400 }); return; } if(ph === 'so_i') return void (S.round > 1 && say('so_fast', { due:500 }));
-    told[ph] = (told[ph] || 0) + 1; if(F[ph]){ if(told[ph] < 4 || dbl || /^(ms_|vote|geo_v|pl_|lm_d|quip_fv)/.test(ph) || chance(.55)) say(F[ph], { due:c(400) }); } else if(/_q$/.test(ph) && !dbl && chance(.3)) say('start', { due:300 }); snap(ph);
+    told[ph] = (told[ph] || 0) + 1; if(F[ph]){ if(less() ? told[ph] < 2 : told[ph] < 4 || dbl || /^(ms_|vote|geo_v|pl_|lm_d|quip_fv)/.test(ph) || chance(.55)) say(F[ph], { due:c(400) }); } else if(/_q$/.test(ph) && !dbl && chance(.3)) say('start', { due:300 }); snap(ph);
   }
+  const less = () => store.get('hosttalk', 'less') === 'less';
   const people = () => { const a = S.players.filter(p => !p.late && !p.gone), h = a.filter(p => !p.bot); return h.length >= 2 ? h : a; };
   function snap(ph){ if(!/^(scores|podium)$/.test(ph)) S.players.forEach(p => base[p.pid] = p.score); }
 
   /* ------------------------------------------------------------ reactions: what just happened, and who can he tease about it? */
   function react(ph, id){
+    if(less() && chance(.6)) return snap(ph);          /* he only speaks up when there's something worth saying */
     const at = T() + 350, C = [], add = (w, cat, d, o) => C.push({ w:w * (recent.includes(cat) ? .45 : 1) * (.7 + Math.random() * .6), cat, d, o }), rec = (w, k, o) => C.push({ w:w * (.7 + Math.random() * .6), k, o }), hs = people(), gain = p => p.score - (base[p.pid] ?? p.score), g = hs.map(p => [p, gain(p)]).sort((a, b) => b[1] - a[1]), top = g[0], low = g[g.length - 1], none = !g.some(x => x[1] > 0), roast = () => ({ then:chance(.5) ? pick(['rimshot', 'laugh', 'laugh2']) : null }), human = pid => P(pid) && hs.some(p => p.pid === pid);
     let two = true;
     if(ph === 'mlt_r'){ const r = S.mlt.result, w = r.winners; if(w.length === 1){ const n = nm(w[0]); r.unanimous ? add(9, 'mlt_all', { n }, roast()) : add(6, 'mlt_win', { n }, roast()); if(r.votes && r.votes[w[0]] === w[0]) add(8, 'mlt_self', { n }); } else if(w.length > 1) rec(6, 'tie'); two = false; }
@@ -124,7 +126,7 @@ const Host = (() => {
     if(l && lead && l.pid !== lead && P(lead)) ad(9, 'lead', { n:l.name, m:nm(lead) }); if(l) lead = l.pid; if(hot) ad(8, 'streak', { n:hot.name, k:streak[hot.pid] }); if(cz) ad(5, 'cold', { n:cz.name, k:cold[cz.pid] });
     if(R.length > 2){ const d = R[0].score - R[1].score; if(left === 1 && d > 0 && d <= 120) ad(8, 'close', { n:R[0].name, m:R[1].name, k:d }); else if(d > 700 && left > 0) ad(4, 'runaway', { n:R[0].name, k:d }); const z = R[R.length - 1], bz = before[before.length - 1]; if(left > 0 && left < 3 && z.score < R[R.length - 2].score) ad(4, 'last', { n:z.name }, roast()); if(bz && base[bz.pid] < base[before[before.length - 2].pid] && R.indexOf(bz) < R.length - 2) ad(8, 'comeback', { n:bz.name }); }
     const fx = fp && facts[fp.pid] ? Object.entries(facts[fp.pid]).filter(([k, x]) => V.callfact[k] && !seen.includes('f' + fp.pid + k + key(x))) : []; if(fx.length && Date.now() - callT > 75000 && chance(.7)){ const [k, x] = pick(fx); D.push([9.5, 'callfact', { n:fp.name, x, k }, { then:pick(['rimshot', 'laugh', 'laugh2']), mark:'f' + fp.pid + k + key(x) }]); }
-    D.sort((a, b) => b[0] - a[0]); const b = D[0]; if(b && (two || b[0] > 9) && chance(b[0] > 7 ? .85 : .5)) if(live(b[1], b[2], Object.assign({ due:at + 600 }, b[3])) && b[3] && b[3].mark) { seen.push(b[3].mark); callT = Date.now(); }
+    D.sort((a, b) => b[0] - a[0]); const b = D[0]; if(b && (two || b[0] > 9) && chance((b[0] > 7 ? .85 : .5) * (less() ? .35 : 1))) if(live(b[1], b[2], Object.assign({ due:at + 600 }, b[3])) && b[3] && b[3].mark) { seen.push(b[3].mark); callT = Date.now(); }
     snap(ph);
   }
 
@@ -137,9 +139,9 @@ const Host = (() => {
     if(S.paused) return;
     if(l === 10 && S.deadline && hurryEp !== S.ep && /^(quip_w|quip_fw|fib_w|sketch_d|sketch_w|lm_w|lm_e|pl_w|ms_d|ms_s|ms_c|wave_clue|imp_write)$/.test(ph)){ hurryEp = S.ep; if(!cur) return void say('hurry', { fresh:1 }); }
     if(S.deadline && /_q$|_w$|_guess$|_v$|_fw$|_fv$|_vote$|_write$/.test(ph) && !cur && !q.length){ const d = doneNow(); if(d){ const h = S.players.filter(p => !p.bot && !p.late && !p.gone && !(S.wave && ph === 'wave_guess' && p.pid === S.wave.psychic) && !(ph === 'fib_v' && S.fib.about === p.pid) && !(ph === 'quip_v' && S.quip.authors.includes(p.pid))), w = h.filter(p => !d.includes(p.pid)), t = now - phAt;
-      if(fastEp !== S.ep && t > 1500 && t < 6500 && h.length > 2 && h.length - w.length === 1){ fastEp = S.ep; const f = h.find(p => d.includes(p.pid)); if(f && chance(.22)) return void live('fast', { n:f.name }, { fresh:1 }); }
-      if(slowEp !== S.ep && h.length > 2 && w.length === 1 && l > 5 && t > 9000){ slowEp = S.ep; if(chance(.7)) live('slow', { n:w[0].name }, { fresh:1 }); } } }
-    if(ph === 'lobby' && Snd.ready && !cur && !q.length && idles < 5 && now - lastTalk > 38000 + idles * 20000 && !document.querySelector('#show')){ idles++; say(S.players.filter(p => !p.bot).length < 3 && chance(.5) ? 'wait3' : 'idle'); }
+      if(!less() && fastEp !== S.ep && t > 1500 && t < 6500 && h.length > 2 && h.length - w.length === 1){ fastEp = S.ep; const f = h.find(p => d.includes(p.pid)); if(f && chance(.22)) return void live('fast', { n:f.name }, { fresh:1 }); }
+      if(!less() && slowEp !== S.ep && h.length > 2 && w.length === 1 && l > 5 && t > 9000){ slowEp = S.ep; if(chance(.7)) live('slow', { n:w[0].name }, { fresh:1 }); } } }
+    if(ph === 'lobby' && !less() && Snd.ready && !cur && !q.length && idles < 5 && now - lastTalk > 38000 + idles * 20000 && !document.querySelector('#show')){ idles++; say(S.players.filter(p => !p.bot).length < 3 && chance(.5) ? 'wait3' : 'idle'); }
   }
   function joins(){
     if(!S) return; const f = S.facts || {}; Object.keys(f).forEach(p => { const n = Object.keys(f[p]).length, o = facts[p] ? Object.keys(facts[p]).length : 0; if(names && n > o && o === 0 && /^(lobby|menu)$/.test(S.phase)) live('fact', { n:nm(p) }, { keep:1 }); }); facts = f; if(!/^(lobby|menu)$/.test(S.phase)) return;
