@@ -7,7 +7,7 @@ GAMES6 = ("cap", "meme")
 INPUTS6 = {"cap_p", "cap_w", "cap_v", "meme_m", "meme_c", "meme_j"}
 PICS = {}                                       # (room code, picture id) -> jpeg bytes
 LEN = {"short": 0, "normal": 1, "long": 2}
-MAKE = 2                                        # memes per player
+HAND = 3                                        # photos in everybody's hand
 
 
 class Games6:
@@ -30,7 +30,8 @@ class Games6:
         else:
             g["judges"] = h or self.active()
             g["rounds"] = [max(3, min(4, len(h))), max(4, min(8, len(h))), max(6, min(12, 2 * len(h)))][L]
-            g.update(memes=[], hist={})
+            n = len(self.crew())                    # enough photos for a full hand each, plus a few spares for the deck
+            g.update(memes=[], hands={}, deck=[], used=[], need=max(3, min(8, -(-(HAND * n + 2) // max(1, len(h))))))
 
     def take_pic(self, pid, raw):
         """a picture landed. Returns True when it was wanted."""
@@ -40,7 +41,7 @@ class Games6:
             self.set_phase("cap_w", 65)
             return True
         if self.game == "meme" and (ph == "meme_m" or (g.get("late_ok", 0) > time.time() and ph.startswith("meme_"))):
-            if sum(1 for m in g["memes"] if m["by"] == pid) >= MAKE:
+            if sum(1 for m in g["memes"] if m["by"] == pid) >= g["need"]:
                 return False
             g["memes"].append(dict(id=self.keep(raw), by=pid))
             if ph == "meme_m" and self.meme_inputs_done() and self.wait_from is None and self.paused is None:
@@ -143,11 +144,11 @@ class Games6:
     def meme_round(self):
         g = self.g
         if g["round"] == 1:
-            return self.set_phase("meme_m", 270)
+            return self.set_phase("meme_m", 200)
         self.meme_deal()
 
     def after_meme_m(self):
-        self.g["late_ok"] = time.time() + 12    # a meme that was still uploading when the clock hit zero
+        self.g["late_ok"] = time.time() + 12    # a photo that was still uploading when the clock hit zero
         self.meme_deal()
 
     def meme_deal(self):
@@ -156,34 +157,51 @@ class Games6:
             return self.end_game()
         js = [p for p in g["judges"] if p in who] or who
         judge = js[(g["round"] - 1) % len(js)]
-        ids = [m["id"] for m in g["memes"]]
-        g.update(judge=judge, card=self.pick(P7.CARDS, "memecard")[0], hands={}, plays={}, opts=[], votes={}, mres=None)
-        load = {i: 0 for i in ids}
-        for p in who:                           # fresh cards first, and spread them out so two people rarely hold the same one
-            if p == judge:
-                continue
-            seen = g["hist"].setdefault(p, {})
-            hand = sorted(ids, key=lambda i: (load[i], seen.get(i, 0), random.random()))[:5]
-            for i in hand:
-                load[i] += 1
-                seen[i] = seen.get(i, 0) + 1
-            random.shuffle(hand)
-            g["hands"][p] = hand
+        g.update(judge=judge, card=self.pick(P7.CARDS, "memecard")[0], plays={}, opts=[], votes={}, mres=None)
+        own = {m["id"]: m["by"] for m in g["memes"]}
+        for p in [p for p in g["hands"] if p not in who]:            # somebody left: their photos go back in the deck
+            g["used"] += g["hands"].pop(p)
+        known = set(g["deck"]) | set(g["used"]) | {i for h in g["hands"].values() for i in h}
+        fresh = [i for i in own if i not in known]
+        random.shuffle(fresh)
+        g["deck"] += fresh
+        size = max(1, min(HAND, len(own) // len(who)))              # same number for everybody, whatever got uploaded
+        for _ in range(size):                                       # one card at a time around the table, never your own photo if that can be helped
+            for p in random.sample(who, len(who)):
+                hand = g["hands"].setdefault(p, [])
+                if len(hand) >= size:
+                    continue
+                if not g["deck"]:
+                    g["deck"], g["used"] = random.sample(g["used"], len(g["used"])), []
+                if not g["deck"]:
+                    break
+                i = next((x for x in g["deck"] if own.get(x) != p), g["deck"][0])
+                g["deck"].remove(i)
+                hand.append(i)
+        for p in who:                                               # fewer photos than players: share
+            if not g["hands"].get(p):
+                g["hands"][p] = [random.choice(list(own))]
         self.set_phase("meme_c", 45)
 
     def after_meme_c(self):
         g = self.g
         for p, hand in g["hands"].items():
-            if p in self.players and p not in g["plays"] and self.players[p]["bot"]:
-                used = set(g["plays"].values())
-                g["plays"][p] = random.choice([i for i in hand if i not in used] or hand)
+            if p != g["judge"] and p in self.players and p not in g["plays"] and self.players[p]["bot"]:
+                g["plays"][p] = random.choice(hand)
         opts = {}
         for p, i in g["plays"].items():
             if p in self.players:
                 opts.setdefault(i, []).append(p)
         if not opts:                            # nobody played anything: deal for everybody
             for p, hand in g["hands"].items():
-                opts.setdefault(random.choice(hand), []).append(p)
+                if p != g["judge"] and p in self.players:
+                    g["plays"][p] = random.choice(hand)
+                    opts.setdefault(g["plays"][p], []).append(p)
+        for p, i in g["plays"].items():         # played photos leave the hand; everyone draws back up next round
+            if i in g["hands"].get(p, []):
+                g["hands"][p].remove(i)
+                if i not in g["used"]:
+                    g["used"].append(i)
         g["opts"] = [dict(id=i, by=by) for i, by in opts.items()]
         random.shuffle(g["opts"])
         for i, o in enumerate(g["opts"]):
@@ -229,9 +247,9 @@ class Games6:
     def meme_inputs_done(self):
         g, h = self.g, self.crew(True)
         if self.phase == "meme_m":
-            return bool(h) and all(sum(1 for m in g["memes"] if m["by"] == p) >= MAKE for p in h)
+            return bool(h) and all(sum(1 for m in g["memes"] if m["by"] == p) >= g["need"] for p in h)
         if self.phase == "meme_c":
-            return all(p in g["plays"] for p in h if p in g["hands"])
+            return all(p in g["plays"] for p in h if p != g["judge"] and p in g["hands"])
         if self.phase == "meme_j":
             return all(p in g["votes"] for p in h if any(p not in o["by"] for o in g["opts"]))
         return False
@@ -251,7 +269,7 @@ class Games6:
                 n = {}
                 for m in g["memes"]:
                     n[m["by"]] = n.get(m["by"], 0) + 1
-                st["meme"] = dict(made=n, need=MAKE, done=sorted(p for p, k in n.items() if k >= MAKE))
+                st["meme"] = dict(made=n, need=g["need"], done=sorted(p for p, k in n.items() if k >= g["need"]))
             else:
                 x = dict(judge=g["judge"], card=g["card"], done=sorted(g["plays"] if ph == "meme_c" else g["votes"]))
                 if ph in ("meme_s", "meme_j"):
@@ -269,7 +287,7 @@ class Games6:
         if ph == "meme_m":
             you["made"] = [m["id"] for m in g["memes"] if m["by"] == pid]
         if ph == "meme_c":
-            you.update(hand=g["hands"].get(pid, []), played=g["plays"].get(pid))
+            you.update(hand=[] if pid == g["judge"] else g["hands"].get(pid, []), played=g["plays"].get(pid))
         if ph == "meme_j":
             you.update(voted=g["votes"].get(pid), mine=[o["i"] for o in g["opts"] if pid in o["by"]])
 
@@ -284,7 +302,7 @@ class Games6:
             if any(o["i"] == m.get("i") and pid not in o["by"] for o in g["opts"]):
                 g["votes"][pid] = m["i"]
                 return True
-        if ph == "meme_c" and t == "play" and m.get("id") in g["hands"].get(pid, []):
+        if ph == "meme_c" and t == "play" and pid != g["judge"] and m.get("id") in g["hands"].get(pid, []):
             g["plays"][pid] = m["id"]
             return True
         if ph == "meme_j" and t == "vote":
