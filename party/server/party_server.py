@@ -9,10 +9,11 @@ import math
 import games3 as G3
 import games4 as G4
 import games6 as G6
+import packs as PK
 import voice as VC
 import profiles as PROF
 
-VERSION = "6.1"
+VERSION = "6.2"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -85,7 +86,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
         self.deadline = None
         self.wait_from = None      # when every input is in, move on a moment later
         self.used = {"mlt": set(), "quip": set(), "final": set(), "imp": set(), "wave": set(), "fib": set(), "hot": set(), "scale": set(), "geo": set(), "price": set(), "hilo": set(), "rush": set(), "sketch": set()}
-        self.cfg = dict(pace="normal", len="normal")
+        self.cfg = dict(pace="normal", len="normal", bold=False)
         self.paused = None         # seconds that were left when the host paused
         self.banned = set()        # phones the host blocked
         self.levelups = []
@@ -153,6 +154,13 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
         one = random.choice([x for x in c if x[0] == who])
         self.told.add((use,) + one)
         return one
+
+    def bolder(self, pool, extra, key, n=1):
+        """with Bolder prompts on, about half come from the extra pile"""
+        out = []
+        for _ in range(n):
+            out += self.pick(extra, key + "_bold") if self.cfg.get("bold") and random.random() < .5 else self.pick(pool, key)
+        return out
 
     def pick(self, pool, key, n=1):
         self.used.setdefault(key, set())
@@ -332,7 +340,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
     def mlt_round(self):
         g = self.g
         tw = g["twists"][g["round"] - 1] if g["round"] - 1 < len(g["twists"]) else ""
-        q = self.pick(P.MLT, "mlt")[0]
+        q = self.bolder(P.MLT, PK.MLT_BOLD, "mlt")[0]
         if g["round"] == g.setdefault("mine", random.choice((2, 3))) and "duel" not in tw:
             sec = self.secret("mlt")
             if sec:
@@ -380,7 +388,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6):
         if r <= g["rounds"]:
             random.shuffle(pl)
             n = len(pl)
-            texts = self.pick(P.QUIPS, "quip", n)
+            texts = self.bolder(P.QUIPS, PK.QUIPS_BOLD, "quip", n)
             # prompt i goes to players i and i+1, so everyone answers two prompts and faces two people
             g["matchups"] = [dict(id=i, prompt=texts[i], a=pl[i], b=pl[(i + 1) % n], ans={}, votes={}) for i in range(n)]
             g["mult"] = r
@@ -1119,6 +1127,8 @@ async def handle(ws, me, m, ip):
         if t == "cfg":
             if m.get("pace") in PACE:
                 room.cfg["pace"] = m["pace"]
+            if m.get("bold") in ("0", "1"):
+                room.cfg["bold"] = m["bold"] == "1"
             if m.get("len") in LENGTH:
                 room.cfg["len"] = m["len"]
             return await broadcast(room)

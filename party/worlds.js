@@ -1,7 +1,7 @@
 /* SCODE Party worlds (TV): every game plays inside its own 3D set. Same interface as the old stage: init, set, punch, stop, resume.
    Sets are built when a game starts and thrown away afterwards. The middle of the picture stays calm so the cards on top are easy to read. */
-import { T, PROPS, mesh, ext, gloss, at, grp, rbox, tube, starShape, wedge, poly } from './props3d.js?v=6.1';
-import { Kit as K } from './showcase.js?v=6.1';
+import { T, PROPS, mesh, ext, gloss, at, grp, rbox, tube, starShape, wedge, poly } from './props3d.js?v=6.2';
+import { Kit as K } from './showcase.js?v=6.2';
 const { std, cyl, word, bulbs, ringPts, beam, buddy, pose, spring, hash, clamp, mix, io } = K, PI = Math.PI, TAU = PI * 2, INK = 0x16131f, GOLD = 0xffc62e, CREAM = 0xfff6e2;
 let R, scene, cam, key, fill, W = null, cur = '', pod = null, hero = null, t0 = 0, last = 0, running = true, level = 0, avg = 16, cnt = 0, base = 16.7, kick = 0, ready = null, mode = '', veil = 0, S2 = {}, conf = null, confT = -99;
 const box = (w, h, d, c, x = 0, y = 0, z = 0) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), typeof c === 'number' ? std(c, .5) : c); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };

@@ -170,7 +170,7 @@ function boot(){
   setTimeout(() => $('#splash').remove(), 1700);
   if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); Lands.load(); Conts.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
   else if(h.startsWith('join/') || h.startsWith('play/')){ role = 'phone'; code = h.split('/')[1].toUpperCase(); document.body.className = 'phone'; Shapes.load(); FX.init(); const s = store.get('seat'); if(s && s.code === code) me = s.pid; Phone.render(); Server.find().then(() => Net.open()); }
-  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=6.1').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
+  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=6.2').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
   else home();
 }
 function home(){
@@ -206,7 +206,7 @@ const TV = (() => {
     $('#app').addEventListener('click', e => { const el = e.target.closest('[data-who]'); if(el) kickCard(el.dataset.who); });
     addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
       if(e.code === 'Escape') $('#modal').hidden = true; else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
-    if(!qs.has('no3d')) import('./worlds.js?v=6.1').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
+    if(!qs.has('no3d')) import('./worlds.js?v=6.2').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
   }
   const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
   const full = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
@@ -222,15 +222,15 @@ const TV = (() => {
     m.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { Net.send({ t:'kick', pid, block:b.dataset.k === '1' }); m.hidden = true; Hype.say(`${esc(p.name)} has left the party`); });
   }
   function settings(){
-    const seg = (k, o) => `<div class="seg" data-s="${k}">${o.map(([v, n]) => `<button data-v="${v}" class="${S.cfg[k] === v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-    const m = modal(`<h2>Game settings</h2><label>Timers</label>${seg('pace', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']])}<label>Game length</label>${seg('len', [['short', 'Short'], ['normal', 'Normal'], ['long', 'Long']])}<label>Sound effects</label><div class="seg" data-sv>${[[0, 'Off'], [.35, 'Quiet'], [.7, 'Normal'], [1, 'Loud']].map(([v, n]) => `<button data-v="${v}" class="${Snd.vol === v ? 'on' : ''}">${n}</button>`).join('')}</div><label>Monty, your host</label><div class="seg" data-hv>${[[0, 'Off'], [.45, 'Quiet'], [.9, 'Normal'], [1, 'Loud']].map(([v, n]) => `<button data-v="${v}" class="${Host.vol === v ? 'on' : ''}">${n}</button>`).join('')}</div><small>${Host.live_on ? 'Monty can say your names and answers.' : 'Monty is using recorded lines only. Names turn on once the server has set up his voice.'}</small><p class="keys"><kbd>V</kbd> voice <kbd>Space</kbd> pause <kbd>→</kbd> skip <kbd>F</kbd> full screen <kbd>S</kbd> showcase</p><button class="btn ghost" data-u>Unblock removed phones</button><button class="btn big" data-x>Done</button><a class="crd" href="https://github.com/driftlinegame/FormulaD/blob/main/party/CREDITS.md" target="_blank" rel="noopener">Art credits</a>`);
+    const seg = (k, o) => `<div class="seg" data-s="${k}">${o.map(([v, n]) => `<button data-v="${v}" class="${(k === 'bold' ? (S.cfg.bold ? '1' : '0') : S.cfg[k]) === v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    const m = modal(`<h2>Game settings</h2><label>Timers</label>${seg('pace', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']])}<label>Game length</label>${seg('len', [['short', 'Short'], ['normal', 'Normal'], ['long', 'Long']])}<label>Prompts</label>${seg('bold', [['0', 'Everyone'], ['1', 'Bolder']])}<small>Bolder adds exes, bad decisions and darker jokes to Meme Deck, Most Likely To and Quip Clash.</small><label>Sound effects</label><div class="seg" data-sv>${[[0, 'Off'], [.35, 'Quiet'], [.7, 'Normal'], [1, 'Loud']].map(([v, n]) => `<button data-v="${v}" class="${Snd.vol === v ? 'on' : ''}">${n}</button>`).join('')}</div><label>Monty, your host</label><div class="seg" data-hv>${[[0, 'Off'], [.45, 'Quiet'], [.9, 'Normal'], [1, 'Loud']].map(([v, n]) => `<button data-v="${v}" class="${Host.vol === v ? 'on' : ''}">${n}</button>`).join('')}</div><small>${Host.live_on ? 'Monty can say your names and answers.' : 'Monty is using recorded lines only. Names turn on once the server has set up his voice.'}</small><p class="keys"><kbd>V</kbd> voice <kbd>Space</kbd> pause <kbd>→</kbd> skip <kbd>F</kbd> full screen <kbd>S</kbd> showcase</p><button class="btn ghost" data-u>Unblock removed phones</button><button class="btn big" data-x>Done</button><a class="crd" href="https://github.com/driftlinegame/FormulaD/blob/main/party/CREDITS.md" target="_blank" rel="noopener">Art credits</a>`);
     m.querySelectorAll('[data-s] button').forEach(b => b.onclick = () => { const k = b.parentNode.dataset.s; Net.send({ t:'cfg', [k]:b.dataset.v }); b.parentNode.querySelectorAll('button').forEach(q => q.classList.toggle('on', q === b)); }); m.querySelectorAll('[data-hv] button').forEach(b => b.onclick = () => { Host.vol = +b.dataset.v; m.querySelectorAll('[data-hv] button').forEach(q => q.classList.toggle('on', q === b)); Host.stop(); Host.say('wow'); }); m.querySelectorAll('[data-sv] button').forEach(b => b.onclick = () => { Snd.unlock(); Snd.vol = +b.dataset.v; m.querySelectorAll('[data-sv] button').forEach(q => q.classList.toggle('on', q === b)); Snd.play('tada', { once:200 }); }); m.querySelector('[data-u]').onclick = () => { Net.send({ t:'unblock' }); toast('Everyone can join again'); };
   }
   /* the animated 3D reel: runs over the lobby, says hi to people who join, and gets out of the way when a game starts */
   let reel = null, showPh = '', seen = [];
   function showcase(){
     if(reel || !S) return; showPh = S.phase; seen = S.players.map(p => p.pid); reel = {}; $('#modal').hidden = true;
-    import('./showcase.js?v=6.1').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
+    import('./showcase.js?v=6.2').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
   }
   function showTick(){ if(!reel || !reel.running) return; if(S.phase !== showPh) return reel.stop(); S.players.forEach(p => { if(!seen.includes(p.pid)){ seen.push(p.pid); reel.joined(`${av(p, '', 'happy')}<span>${esc(p.name)} is in!</span>`); } }); }
   function host(){
@@ -269,7 +269,7 @@ const TV = (() => {
     const ring = $('#tring'); if(ring) ring.classList.toggle('hot', l <= 5);
     if(S.paused) return;
     if(l <= 5 && l !== lastT && l > 0 && /^(so_p|rush_p)$/.test(S.phase)) { lastT = l; Snd.play(l % 2 ? 'tick' : 'tock'); }
-    if(l <= 5 && l !== lastT && l > 0 && /_q$|_w$|_v$|_vote$|_fw$|_fv$|guess$|_clue$|^cap_p$|^meme_[mcj]$/.test(S.phase)){ lastT = l; Snd.play(l % 2 ? 'tick' : 'tock'); const r = $('#tring'); r && FX.at(r, 'ring', '#ff3b4e', 9); }
+    if(l <= 5 && l !== lastT && l > 0 && /_q$|_w$|_v$|_vote$|_fw$|_fv$|guess$|_clue$|^cap_p$|^meme_[mcjf]$/.test(S.phase)){ lastT = l; Snd.play(l % 2 ? 'tick' : 'tock'); const r = $('#tring'); r && FX.at(r, 'ring', '#ff3b4e', 9); }
   }
   const pills = (ids, cls = 'done') => `<div class="pills">${S.players.filter(p => !p.late && !p.gone).map(p => `<span data-who="${p.pid}" class="pill ${ids.includes(p.pid) ? cls : ''}">${av(p)}<b>${esc(p.name)}</b></span>`).join('')}</div>`;
   function head(title, sub = ''){ const g = GAMES[S.game]; return `<div class="ghead"><span class="gtag" style="--c:${g ? g.color : '#fff'}">${g ? ic(S.game) + g.name : ''}${S.game === 'geo' && S.geo && S.geo.region ? ' · ' + (S.geo.region === 'world' ? 'World' : REGION[S.geo.region][0]) : ''}${S.rounds ? ` · ${Math.min(S.round, S.rounds)}/${S.rounds}` : ''}</span>${title ? `<h2>${title}</h2>` : ''}${sub}</div>`; }
@@ -576,7 +576,7 @@ const TV = (() => {
       const merged = Object.assign({}, liveSrc);
       for(const [pid, v] of Object.entries(merged)){ const n = st.querySelector('.lv-' + pid); if(n){ n.style.setProperty('--rot', ((v - 50) * 1.8).toFixed(1) + 'deg'); n.classList.add('in'); n.classList.toggle('locked', (S.wave ? S.wave.guessed : S.hot.done).includes(pid)); } }
     }
-    if(ph === 'meme_m') return void G6.who(ph);
+    if(ph === 'meme_m' || ph === 'meme_v') return void G6.who(ph);
     if(ph === 'hilo_q'){ document.querySelectorAll('.cm').forEach(e => e.classList.toggle('locked', S.hilo.done.includes(e.dataset.c))); return; }
     const who = $('#who'); if(!who) return;
     let done = [];
