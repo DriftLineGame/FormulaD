@@ -1,7 +1,7 @@
 /* SCODE Party: Scale It 2.0. Every country in the world, at its true size and shape. No numbers, no clues, until the reveal. */
 'use strict';
-const Lands = shapeSet('countries.json?v=8.1');
-const Conts = shapeSet('continents.json?v=8.1');
+const Lands = shapeSet('countries.json?v=8.2');
+const Conts = shapeSet('continents.json?v=8.2');
 const REGION = { world:['The whole world', '#1f7ae0'], africa:['Africa', '#f59b14'], asia:['Asia', '#ef4056'], europe:['Europe', '#4353ff'], namerica:['North America', '#0fa896'], samerica:['South America', '#ec4899'], oceania:['Oceania', '#8a45e6'] };
 const G5 = (() => {
   const pic = (k, w, h) => k === 'world' ? ic('geo') : Conts.fit(k, w, h, 'cont'), count = k => k === 'world' ? 197 : (Conts.get(k) || {}).n || '';

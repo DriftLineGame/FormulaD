@@ -64,7 +64,10 @@ const qs = new URLSearchParams(location.search);
 const Me = (() => { let d = store.get('me') || {}; if(!d.dev){ const a = new Uint8Array(16); crypto.getRandomValues(a); d.dev = [...a].map(x => x.toString(16).padStart(2, '0')).join(''); store.set('me', d); } return { get:k => d[k], set(k, v){ d[k] = v; store.set('me', d); } }; })();
 
 /* ------------------------------------------------------------------ server + socket */
-const Server = { base:null, async find(){
+const Server = { base:null,
+  /* still can't get through? the laptop may have a new link: look it up again */
+  async again(){ try{ const r = await fetch('server.json?t=' + Date.now(), { cache:'no-store' }), b = ((await r.json()).server || '').replace(/\/$/, ''); if(b) this.base = b; }catch(e){} },
+  async find(){
   if(this.base) return this.base;
   const local = /^(localhost|127\.)/.test(location.hostname);
   try{ const r = await fetch('server.json?t=' + Date.now(), { cache:'no-store' }); const j = await r.json(); this.base = (j.server || '').replace(/\/$/, ''); }catch(e){}
@@ -76,10 +79,10 @@ const Net = (() => {
   let ws = null, ready = false, retry = 0, lastMsg = 0, queue = [], seq = Date.now() % 1e9, opening = false, inRoom = false; const pend = new Map(), LIVE = ['react', 'dialmove', 'hotmove', 'rl', 'dmy'], FREE = ['hall', 'gvote', 'fact', 'profile', 'rename', 'photo', 'photo_clear'];
   async function open(){
     if(opening || ws && ws.readyState <= 1) return; opening = true; let base = ''; try{ base = await Server.find(); }catch(e){} opening = false; if(!base){ setTimeout(open, 4000); return; }
-    const sock = new WebSocket(base.replace(/^http/, 'ws') + '/ws'); ws = sock; const slow = setTimeout(() => { if(sock.readyState === 0){ sock.onclose = null; try{ sock.close(); }catch(e){} if(ws === sock){ ws = null; open(); } } }, 7000);
+    const sock = new WebSocket(base.replace(/^http/, 'ws') + '/ws'); ws = sock; const slow = setTimeout(() => { if(sock.readyState === 0){ sock.onclose = null; try{ sock.close(); }catch(e){} if(ws === sock){ ws = null; Server.again().then(open); } } }, 7000);
     sock.onopen = () => { clearTimeout(slow); if(ws !== sock) return; ready = true; inRoom = false; retry = 0; lastMsg = Date.now(); identify(); if(role === 'phone' && me){ const again = () => { if(ws === sock && !inRoom && sock.readyState === 1){ identify(); setTimeout(again, 1000); } }; setTimeout(again, 1000); } queue.splice(0).forEach(send); chip(); };
     sock.onmessage = e => { if(ws !== sock) return; lastMsg = Date.now(); let m; try{ m = JSON.parse(e.data); }catch(x){ return; } if(m.t === 'ack'){ pend.delete(m.mid); chip(); return; } if(m.t === 'joined'){ inRoom = true; setTimeout(flush, 0); } if(m.t !== 'pong') onMessage(m); };
-    sock.onclose = () => { clearTimeout(slow); if(ws !== sock) return; ready = false; chip(); setTimeout(open, Math.min(4000, 500 * ++retry)); };
+    sock.onclose = () => { clearTimeout(slow); if(ws !== sock) return; ready = false; chip(); ++retry; const go = () => setTimeout(open, Math.min(4000, 500 * retry)); retry % 4 === 0 ? Server.again().then(go) : go(); };
   }
   const raw = m => { try{ ws.send(JSON.stringify(m)); }catch(e){} };
   function send(m){
@@ -179,7 +182,7 @@ function boot(){
   setTimeout(() => $('#splash').remove(), 1700);
   if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); Lands.load(); Conts.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
   else if(h.startsWith('join/') || h.startsWith('play/')){ role = 'phone'; code = h.split('/')[1].toUpperCase(); document.body.className = 'phone'; Shapes.load(); FX.init(); const s = store.get('seat'); if(s && s.code === code) me = s.pid; Phone.render(); Server.find().then(() => Net.open()); }
-  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=8.1').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
+  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=8.2').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
   else home();
 }
 function home(){
@@ -216,7 +219,7 @@ const TV = (() => {
     $('#app').addEventListener('click', e => { const el = e.target.closest('[data-who]'); if(el) kickCard(el.dataset.who); });
     addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S || L8.key(e)) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
       if(e.code === 'Escape') { $('#modal').hidden = true; G7.closeHall(); } else if(e.key === 'l' && !g) Net.send({ t:'hall' }); else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
-    if(!qs.has('no3d')) import('./worlds.js?v=8.1').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
+    if(!qs.has('no3d')) import('./worlds.js?v=8.2').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
   }
   const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
   const full = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
@@ -236,7 +239,7 @@ const TV = (() => {
   let reel = null, showPh = '', seen = [];
   function showcase(){
     if(reel || !S) return; showPh = S.phase; seen = S.players.map(p => p.pid); reel = {}; $('#modal').hidden = true;
-    import('./showcase.js?v=8.1').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
+    import('./showcase.js?v=8.2').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
   }
   function showTick(){ if(!reel || !reel.running) return; if(S.phase !== showPh) return reel.stop(); S.players.forEach(p => { if(!seen.includes(p.pid)){ seen.push(p.pid); reel.joined(`${av(p, '', 'happy')}<span>${esc(p.name)} is in!</span>`); } }); }
   function host(){

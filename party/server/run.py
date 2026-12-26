@@ -10,7 +10,7 @@ What it does:
        - copies the link to the clipboard
        - commits and pushes server.json so the website finds the server
   4. watchdog: every 5 minutes it opens the public link from outside; if it has been dead for
-     15 minutes (while the server and the internet work) it starts a fresh tunnel, which
+     2 minutes (while the server and the internet work) it starts a fresh tunnel, which
      publishes a new link the same way
 Stop everything with Ctrl+C or by closing the window.
 Change GAME_NAME and PORT below (PORT must match GAME_PORT in game_server.py).
@@ -117,27 +117,59 @@ def run_tunnel():
         say("   The server still runs locally at http://localhost:%d" % PORT)
         return
     say(f"Using {exe}")
+    modes, turn = ["http2", "quic"], 0                              # http2 first: it copes with home wifi much better than quic
     while not stop.is_set():
+        mode = modes[turn % 2]
         say("Starting Cloudflare tunnel…")
-        p = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://localhost:{PORT}"],
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        p = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--protocol", mode, "--url", f"http://localhost:{PORT}"],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", bufsize=1)
         TUNNEL["proc"], TUNNEL["url"] = p, None
-        published = False
+        st = {"url": None, "live": False, "pub": False, "down": False, "slow": False}
+
+        def check(p=p, st=st):
+            """no working link after 45 seconds: stop this try, so the next one starts the other way"""
+            for _ in range(45):
+                time.sleep(1)
+                if st["pub"] or p.poll() is not None or stop.is_set():
+                    return
+            if st["url"] and reachable(st["url"] + "/api/health"):
+                return
+            st["slow"] = True
+            p.terminate()
+
+        threading.Thread(target=check, daemon=True).start()
+        last = []
         for line in p.stdout:
             if stop.is_set():
                 break
+            last = (last + [line.strip()[:200]])[-6:]
             m = URL_RE.search(line)
-            if m and not published:
-                published = True
-                TUNNEL["url"], TUNNEL["since"] = m.group(0), time.time()
-                publish(m.group(0))
-            elif any(k in line for k in ("ERR", "error")) and "trycloudflare" not in line:
-                print("   tunnel: " + line.strip()[:200], flush=True)
+            if m and not st["url"] and "api.trycloudflare" not in line:
+                st["url"] = m.group(0)
+            if "registered tunnel connection" in line.lower() and "unregistered" not in line.lower():
+                st["live"] = True
+                if st["down"]:
+                    st["down"] = False
+                    say("The connection is back. Same link, nothing to do.")
+            elif st["pub"] and " ERR " in line and not st["down"]:
+                st["down"] = True
+                say("The internet connection dropped for a moment. Reconnecting by itself…")
+            if st["url"] and st["live"] and not st["pub"]:
+                st["pub"] = True
+                TUNNEL["url"], TUNNEL["since"] = st["url"], time.time()
+                publish(st["url"])
         if stop.is_set():
             p.terminate()
             return
-        say("Tunnel stopped. Restarting in 10 s (a new link will be published)…")
-        time.sleep(10)
+        if not st["pub"]:
+            turn += 1
+            say("No link yet" + (" after 45 seconds" if st["slow"] else "") + ". Trying again another way…")
+            for x in last:
+                print("   tunnel: " + x, flush=True)
+            time.sleep(4)
+            continue
+        say("Tunnel stopped. Restarting in 5 s (a new link will be published)…")
+        time.sleep(5)
 
 
 TUNNEL = {"proc": None, "url": None, "since": 0}
@@ -153,32 +185,31 @@ def reachable(url, timeout=15):
 
 
 def run_watchdog():
-    """Every 5 minutes, check the public link from outside. If it has been dead for 15 minutes while the
-    game server and the internet both work, start a fresh tunnel (which publishes a new link)."""
+    """Every 30 seconds, check the public link from outside. If it stays dead for 2 minutes while the game
+    server and the internet both work, start a fresh tunnel (which publishes a new link the game finds by itself)."""
     fails = 0
     while not stop.is_set():
-        time.sleep(300)
+        time.sleep(30)
         url, p = TUNNEL["url"], TUNNEL["proc"]
-        if not url or not p or p.poll() is not None or time.time() - TUNNEL["since"] < 120:
+        if not url or not p or p.poll() is not None or time.time() - TUNNEL["since"] < 90:
             fails = 0
             continue
         if not reachable(f"http://localhost:{PORT}/api/health", 5):
             fails = 0  # the game server itself is restarting; the other loop handles that
             continue
         if reachable(url + "/api/health"):
-            if fails:
-                say("Watchdog: the public link works again.")
+            if fails > 1:
+                say("The public link works again.")
             fails = 0
             continue
         fails += 1
-        if fails < 3:
-            say(f"Watchdog: the public link didn't answer ({fails}/3). Checking again in 5 minutes.")
+        if fails < 4:
             continue
         if not (reachable("https://www.cloudflare.com/cdn-cgi/trace") or reachable("https://www.google.com/generate_204")):
-            say("Watchdog: the internet looks down, so the tunnel will reconnect by itself when it's back.")
+            say("The internet looks down. The game reconnects by itself when it's back.")
             fails = 2
             continue
-        say("Watchdog: the public link has been dead for 15 minutes. Starting a fresh tunnel…")
+        say("The public link has been dead for 2 minutes. Getting a fresh one…")
         fails = 0
         try:
             p.terminate()

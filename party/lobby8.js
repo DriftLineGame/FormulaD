@@ -1,7 +1,7 @@
 /* SCODE Party 8.0: the join screen (Daylight), the game shelf, voting on the shelf, and the settings panel. TV only. */
 const L8 = (() => {
   let view = '', page = 0, sel = 0, keys = [], going = 0, C = null;
-  const V = 'v=8.1', isTop = () => S && /^(lobby|menu)$/.test(S.phase), nm = k => GAMES[k].name.replace(' 2.0', ''), pages = () => Math.ceil(ORDER.length / 5);
+  const V = 'v=8.2', isTop = () => S && /^(lobby|menu)$/.test(S.phase), nm = k => GAMES[k].name.replace(' 2.0', ''), pages = () => Math.ceil(ORDER.length / 5);
   const pic = p => p.photo ? `<img src="${photoUrl(p)}" alt="">` : Chars.svg(S.avatars.indexOf(p.avatar), p.color, 'happy');
   const hasScores = () => S.players.some(p => p.score), standing = () => [...S.players].filter(p => !p.gone).sort((a, b) => b.score - a.score);
   const brand = '<div class="br8"><img src="../assets/sc-logo.webp" alt=""><b>SCODE Party</b></div>';
