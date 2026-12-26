@@ -1,12 +1,13 @@
 /* SCODE Party 7.0: the headline games each get their own place, not a recoloured stage. Every set has its own light, its own host character and your family in it.
    A set returns { up(t, kick, age), look:{ env, key, keyI, keyP } , from:[x, y, z] }: from is where the camera starts its opening move. The middle stays calm for the cards. */
-import { T, PROPS, mesh, ext, at, rbox, tube, starShape, creased } from './props3d.js?v=8.0';
-import { Kit as K } from './showcase.js?v=8.0';
+import { T, PROPS, mesh, ext, at, rbox, tube, starShape, creased } from './props3d.js?v=8.1';
+import { Kit as K } from './showcase.js?v=8.1';
 import { LAND } from './globe.js';
 const { std, cyl, bulbs, beam, buddy, pose, hash, clamp, spring, mix } = K, PI = Math.PI, TAU = PI * 2, FY = -.62, INK = 0x16131f;
 const flat = (o = {}) => new T.MeshBasicMaterial(Object.assign({ toneMapped:false, fog:false }, o));
 const keep = m => { m.userData.keep = 1; return m; }, brass = () => keep(new T.MeshStandardMaterial({ color:0xe8b04a, roughness:.24, metalness:.85 }));
-function tex(w, h, draw){ const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.g = g; return t; }
+/* small textures (the ones with your photos in) are drawn at twice the size, so faces stay sharp on a big TV */
+function tex(w, h, draw){ const c = document.createElement('canvas'), k = w >= 256 && w <= 1024 && h <= 1024 ? 2 : 1; c.width = w * k; c.height = h * k; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.scale(k, k); draw(g, w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.g = g; return t; }
 const plane = (w, h, m, x = 0, y = 0, z = 0) => { const p = new T.Mesh(new T.PlaneGeometry(w, h), m); p.position.set(x, y, z); return p; };
 const backdrop = (G, draw, z = -9) => { const t = tex(2048, 1024, draw), p = plane(31, 15.5, flat({ map:t }), 0, FY + 7.4, z); G.add(p); return p; };
 function floor(G, draw, sh = .34){ const f = plane(34, 17, flat({ map:tex(1024, 1024, draw) }), 0, FY, -1); f.rotation.x = -PI / 2; const s = plane(34, 17, new T.ShadowMaterial({ color:0x0a0424, opacity:sh }), 0, FY + .012, -1); s.rotation.x = -PI / 2; s.receiveShadow = true; G.add(f, s); }

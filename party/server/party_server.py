@@ -14,7 +14,7 @@ import packs as PK
 import voice as VC
 import profiles as PROF
 
-VERSION = "8.0"
+VERSION = "8.1"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -842,7 +842,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6, G7.Games7):
 
     def pub_players(self):
         return [dict(pid=p["pid"], name=p["name"], avatar=p["avatar"], color=p["color"], score=p["score"], last=p["last"],
-                     online=p["online"], bot=p["bot"], late=bool(p.get("late")), photo=p.get("photo", 0), wins=p.get("wins", 0), gone=p.get("gone", False),
+                     online=p["online"], bot=p["bot"], late=bool(p.get("late")), photo=p.get("photo", 0), fr=p.get("fr", ""), fw=p.get("fw", 2), wins=p.get("wins", 0), gone=p.get("gone", False),
                      lv=(PROF.card(p.get("dev")) or {}).get("lv"), crown=PROF.is_champ(p.get("dev")))
                 for pid in self.order if (p := self.players.get(pid))]
 
@@ -1271,13 +1271,14 @@ async def handle(ws, me, m, ip):
             except Exception:
                 raw = b""
             if raw[:2] == b"\xff\xd8":
-                PHOTOS[(room.code, pid)] = raw
+                PHOTOS[(room.code, pid)] = (raw, raw)
                 p["photo"] = p.get("photo", 0) + 1
                 return await broadcast(room)
         return await send(ws, t="error", msg="That photo didn't work. Try another.")
     if t == "photo_clear":
         PHOTOS.pop((room.code, pid), None)
         p["photo"] = 0
+        p["fr"] = ""
         return await broadcast(room)
     if t == "hall":
         return await send(ws, t="hall", d=PROF.board()) if rate_ok(pid + "|hall", 20) else None
@@ -1547,8 +1548,37 @@ async def photo(request):
     raw = PHOTOS.get((request.match_info["code"], request.match_info["pid"]))
     if not raw:
         return web.Response(status=404)
+    raw = raw[1 if request.query.get("s") else 0]                # the TV gets the full 1080 photo, phones get a small copy
     return web.Response(body=raw, content_type="image/jpeg", headers=dict({"Cache-Control": "public, max-age=86400", "Vary": "Origin"},
                         **({"Access-Control-Allow-Origin": request.headers["Origin"]} if request.headers.get("Origin") in ALLOWED_ORIGINS else {})))
+
+
+FRAMES = ("", "white", "black", "gold", "scode", "neon", "rainbow", "candy", "wood", "film", "stripe", "none")
+
+
+async def face_in(request):
+    """a profile photo: the small copy and the full one in a single body, so both always match"""
+    o = request.headers.get("Origin", "")
+    h = {"Access-Control-Allow-Origin": o} if o in ALLOWED_ORIGINS else {}
+    room = ROOMS.get(request.match_info["code"].upper())
+    p = room.players.get(request.match_info["pid"]) if room else None
+    ip = request.headers.get("CF-Connecting-IP") or request.remote or "?"
+    q = request.query
+    if (o and o not in ALLOWED_ORIGINS) or not p or p["gone"] or not secrets.compare_digest(str(q.get("k", "")), p["key"]) or not rate_ok(ip + "|face", 60):
+        return web.Response(status=403, headers=h)
+    raw = await request.read()
+    n = int(q["sm"]) if str(q.get("sm", "")).isdigit() else 0
+    small, big = raw[:n], raw[n:]
+    if small[:3] != b"\xff\xd8\xff" or big[:3] != b"\xff\xd8\xff" or len(small) > 160000 or len(big) > 1300000:
+        return web.Response(status=415, headers=h)
+    if p.get("face_n") != q.get("n") or not q.get("n"):          # a repeated upload changes nothing
+        p["face_n"] = q.get("n")
+        PHOTOS[(room.code, p["pid"])] = (big, small)
+        p["photo"] = p.get("photo", 0) + 1
+        p["fr"] = q.get("f") if q.get("f") in FRAMES else ""
+        p["fw"] = int(q["w"]) if q.get("w") in ("1", "2", "3") else 2
+        await broadcast(room)
+    return web.Response(text="ok", headers=h)
 
 
 async def pic_in(request):
@@ -1619,10 +1649,11 @@ async def health(request):
 
 
 async def main():
-    app = web.Application()
+    app = web.Application(client_max_size=2 * 1024 * 1024)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/api/health", health)
     app.router.add_get("/photo/{code}/{pid}", photo)
+    app.router.add_post("/face/{code}/{pid}", face_in)
     app.router.add_get("/draw/{code}/{pid}", drawing)
     app.router.add_get("/say", say)
     app.router.add_post("/pic/{code}/{pid}", pic_in)

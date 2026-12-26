@@ -124,14 +124,16 @@ function onMessage(m){
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, 3200); }
 const P = pid => S && S.players.find(p => p.pid === pid);
 const left = () => S && S.deadline ? Math.max(0, Math.ceil((S.deadline - (Date.now() + clockOff)) / 1000)) : null;
+/* the TV and your own phone show the full photo; other phones only need the small copy */
+const photoUrl = p => `${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}${role === 'phone' && p.pid !== me ? '&s=1' : ''}`, frm = p => p.fr ? `fr8 fr-${p.fr} fw${p.fw || 2}` : '';
 function av(p, cls = '', mood){
   if(!p) return '';
   const i = S ? S.avatars.indexOf(p.avatar) : 0, md = mood || (p.online === false && !p.bot ? 'sleep' : 'ok');
-  const inner = p.photo && Server.base && S ? `<img src="${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}" alt="" draggable="false">` : Chars.svg(i, p.color, md);
-  return `<span class="av ${p.photo ? 'hasph' : 'chr'} ${cls}" style="--c:${p.color}">${inner}${p.crown && cls !== 'raw' ? '<i class="crn"></i>' : ''}</span>`;
+  const inner = p.photo && Server.base && S ? `<img src="${photoUrl(p)}" alt="" draggable="false">` : Chars.svg(i, p.color, md);
+  return `<span class="av ${p.photo ? 'hasph ' + frm(p) : 'chr'} ${cls}" style="--c:${p.color}">${inner}${p.crown && cls !== 'raw' ? '<i class="crn"></i>' : ''}</span>`;
 }
 /* a little face for the end of a dial needle */
-const face = p => p.photo && Server.base && S ? `<image href="${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}" x="-9" y="-9" width="18" height="18" clip-path="circle(9px at 9px 9px)" preserveAspectRatio="xMidYMid slice"/><circle r="9" fill="none" stroke="#16131f" stroke-width="1.8"/>` : Chars.svg(S ? S.avatars.indexOf(p.avatar) : 0, p.color).replace('<svg ', '<svg x="-10" y="-13" width="20" height="21.6" ');
+const face = p => p.photo && Server.base && S ? `<image href="${photoUrl(p)}" x="-9" y="-9" width="18" height="18" clip-path="circle(9px at 9px 9px)" preserveAspectRatio="xMidYMid slice"/><circle r="9" fill="none" stroke="#16131f" stroke-width="1.8"/>` : Chars.svg(S ? S.avatars.indexOf(p.avatar) : 0, p.color).replace('<svg ', '<svg x="-10" y="-13" width="20" height="21.6" ');
 const PHASE_BG = { lobby:'#2f5bff', menu:'#2f5bff', vote:'#2f5bff', vote_r:'#f59b14', scores:'#f59b14', podium:'#f59b14' };
 function bgFor(){ if(!S) return '#2459ff'; if(PHASE_BG[S.phase]) return PHASE_BG[S.phase]; const g = GAMES[S.game]; return g ? g.bg : '#2459ff'; }
 
@@ -177,7 +179,7 @@ function boot(){
   setTimeout(() => $('#splash').remove(), 1700);
   if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); Lands.load(); Conts.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
   else if(h.startsWith('join/') || h.startsWith('play/')){ role = 'phone'; code = h.split('/')[1].toUpperCase(); document.body.className = 'phone'; Shapes.load(); FX.init(); const s = store.get('seat'); if(s && s.code === code) me = s.pid; Phone.render(); Server.find().then(() => Net.open()); }
-  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=8.0').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
+  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=8.1').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
   else home();
 }
 function home(){
@@ -214,13 +216,13 @@ const TV = (() => {
     $('#app').addEventListener('click', e => { const el = e.target.closest('[data-who]'); if(el) kickCard(el.dataset.who); });
     addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S || L8.key(e)) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
       if(e.code === 'Escape') { $('#modal').hidden = true; G7.closeHall(); } else if(e.key === 'l' && !g) Net.send({ t:'hall' }); else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
-    if(!qs.has('no3d')) import('./worlds.js?v=8.0').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
+    if(!qs.has('no3d')) import('./worlds.js?v=8.1').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
   }
   const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
   const full = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
   /* tell the 3D stage what screen we're on */
   function stage(){
-    if(!window.Stage || !S) return; const ph = S.phase, art = p => ({ color:p.color, photo:!!p.photo, src:p.photo ? `${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}` : 'data:image/svg+xml;utf8,' + encodeURIComponent(Chars.svg(S.avatars.indexOf(p.avatar), p.color, 'happy').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="276" ')) }), rank = [...S.players].filter(p => !p.gone).sort((a, b) => b.score - a.score), top = rank.slice(0, 3).map(art);
+    if(!window.Stage || !S) return; const ph = S.phase, art = p => ({ color:p.color, fr:p.photo ? p.fr : '', photo:!!p.photo, src:p.photo ? `${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}` : 'data:image/svg+xml;utf8,' + encodeURIComponent(Chars.svg(S.avatars.indexOf(p.avatar), p.color, 'happy').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="276" ')) }), rank = [...S.players].filter(p => !p.gone).sort((a, b) => b.score - a.score), top = rank.slice(0, 3).map(art);
     document.body.classList.toggle('lite', LITE.has(S.game) && document.body.dataset.game !== '' || ph === 'scores' || ph === 'podium'); Stage.set({ shelf:['lobby', 'menu', 'vote', 'vote_r'].includes(ph), color:bgFor(), game:ph === 'vote_r' ? 'gold' : S.game, mode:ph === 'intro' && S.game !== 'hot' ? 'intro' : ph === 'podium' ? 'podium' : ph === 'scores' ? 'win' : 'play', players:top, ph, crew:rank.filter(p => !p.late).map(p => Object.assign(art(p), { name:p.name })) });
   }
   function modal(html){ const m = $('#modal'); m.innerHTML = `<div class="mcard sticker">${html}</div>`; m.hidden = false; m.onclick = e => { if(e.target === m || e.target.closest('[data-x]')) m.hidden = true; }; return m; }
@@ -234,7 +236,7 @@ const TV = (() => {
   let reel = null, showPh = '', seen = [];
   function showcase(){
     if(reel || !S) return; showPh = S.phase; seen = S.players.map(p => p.pid); reel = {}; $('#modal').hidden = true;
-    import('./showcase.js?v=8.0').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
+    import('./showcase.js?v=8.1').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
   }
   function showTick(){ if(!reel || !reel.running) return; if(S.phase !== showPh) return reel.stop(); S.players.forEach(p => { if(!seen.includes(p.pid)){ seen.push(p.pid); reel.joined(`${av(p, '', 'happy')}<span>${esc(p.name)} is in!</span>`); } }); }
   function host(){
@@ -540,7 +542,7 @@ const TV = (() => {
   let fq = 0; const refit = window.refit71 = () => { if(!fq) fq = requestAnimationFrame(() => { fq = 0; fit71(); }); };
   /* somebody new: their face gets the whole screen for a moment */
   let met = null, hq = [], hb = false;
-  function hello(){ const now = S.players.filter(p => !p.bot && !p.gone).map(p => p.pid); if(!met){ met = new Set(now); return; } now.forEach(p => { if(!met.has(p)){ met.add(p); hq.push(p); } }); if(hq.length && !hb){ hb = true; setTimeout(nextHello, 1100); } }          /* their photo lands a moment after they do */
+  function hello(){ const now = S.players.filter(p => !p.bot && !p.gone).map(p => p.pid); if(!met){ met = new Set(now); return; } now.forEach(p => { if(!met.has(p)){ met.add(p); hq.push(p); } }); if(hq.length && !hb){ hb = true; setTimeout(nextHello, 2200); } }          /* their photo lands a moment after they do */
   function nextHello(){ const pid = hq.shift(), p = pid && P(pid), ok = S && /^(lobby|menu)$/.test(S.phase); if(!pid || !ok){ hb = false; hq = []; return; } if(!p || reel) return nextHello(); const e = document.createElement('div'); e.className = 'hi71'; e.style.setProperty('--c', p.color); e.innerHTML = `<div>${av(p, '', 'happy')}<b>${esc(p.name)}</b><span>is in!</span></div>`; document.body.append(e); refit(); FX.speed('rgba(255,255,255,.3)'); setTimeout(() => FX.at(e.querySelector('.av'), 'burst', { n:36, colors:[p.color, '#ffd23f', '#fffaf0'] }), 260); setTimeout(() => e.classList.add('go'), hq.length > 1 ? 900 : 1700); setTimeout(() => { e.remove(); nextHello(); }, hq.length > 1 ? 1200 : 2100); }
   // small live changes (who has voted) without rebuilding the screen
   function update(st){
@@ -640,7 +642,7 @@ const Phone = (() => {
     $('#jf').onsubmit = e => { e.preventDefault(); const n = $('#jn').value.trim(); if(!n) return toast('Type your name first'); Me.set('name', n); $('#jn').blur(); Net.send({ t:'join', code, name:n, dev:Me.get('dev') }); };
   }
   function joined(){                                              // back again: bring the saved photo and look along
-    gone = null; if(sent) return; sent = true; const ph = Me.get('photo'); setTimeout(() => { const p = S && P(me); if(!p) return; if(ph && !p.photo) Net.send({ t:'photo', data:ph }); if(Me.get('avatar') || Me.get('color')) Net.send({ t:'profile', avatar:Me.get('avatar'), color:Me.get('color') }); Secret.resend(); }, 500);
+    gone = null; if(sent) return; sent = true; const ph = Me.get('photo'); setTimeout(() => { const p = S && P(me); if(!p) return; if(ph && !p.photo) Photo8.again(); if(Me.get('avatar') || Me.get('color')) Net.send({ t:'profile', avatar:Me.get('avatar'), color:Me.get('color') }); Secret.resend(); }, 500);
     try{ const w = () => navigator.wakeLock && !document.hidden && navigator.wakeLock.request('screen').catch(() => {}); w(); document.addEventListener('visibilitychange', w); }catch(e){}
   }
   function kicked(block){ gone = !!block; sent = false; shown = ''; render(); }
@@ -666,7 +668,7 @@ const Phone = (() => {
     const root = $('#app');
     if(!me || !S || !P(me)) return joinScreen(root);
     const p = P(me), y = S.you || {}, ph = S.phase, isRes = /_r$|_fr$|_br$/.test(ph) && ph !== 'vote_r' && !(ph === 'an_r' && !S.an.res.over); shell(root, p);
-    const day = ['lobby', 'menu', 'vote', 'vote_r', 'scores', 'podium'].includes(ph), wall = day ? '#f3f4f8' : ROOM[S.game] || bgFor(); $('#ppause').hidden = !S.paused; document.body.style.setProperty('--bg', wall); document.body.classList.toggle('day', day); document.body.classList.toggle('lite', !day && LITE.has(S.game)); document.body.dataset.ph = ph; if(!day) Pat.phone(S.game, wall); document.body.dataset.game = ['lobby', 'menu', 'vote', 'vote_r', 'scores', 'podium'].includes(ph) ? '' : S.game || ''; header(p, isRes && !p.late);
+    Photo8.phase(ph); const day = ['lobby', 'menu', 'vote', 'vote_r', 'scores', 'podium'].includes(ph), wall = day ? '#f3f4f8' : ROOM[S.game] || bgFor(); $('#ppause').hidden = !S.paused; document.body.style.setProperty('--bg', wall); document.body.classList.toggle('day', day); document.body.classList.toggle('lite', !day && LITE.has(S.game)); document.body.dataset.ph = ph; if(!day) Pat.phone(S.game, wall); document.body.dataset.game = ['lobby', 'menu', 'vote', 'vote_r', 'scores', 'podium'].includes(ph) ? '' : S.game || ''; header(p, isRes && !p.late);
     const mk = ph + S.round + 'e' + (S.ep || 0) + (S.wave ? S.wave.round : '') + (S.sketch ? S.sketch.art : ''); if(mk !== memKey){ memKey = mk; const keep = { sk:mem.sk, skFor:mem.skFor, skc:mem.skc, skw:mem.skw }; mem = keep; draft = ph === 'quip_w' && draft._q ? draft : { _q:ph === 'quip_w' }; Phone._dv = Phone._gv = null; $('#tbar')._tot = 0; window.scrollTo(0, 0); }
     const pb = $('#pb'), y2 = Object.assign({}, y, { gvote:ph === 'scores' ? 0 : y.gvote, lines:0, prof:ph === 'lobby' || ph === 'menu' ? y.prof : 0, rp:0, xp:0 }), key = mk + '|' + (S.quip ? S.quip.idx : '') + (ph === 'imp_talk' ? S.imp.talked.includes(me) : '') + '|' + JSON.stringify(y2) + '|' + (ph === 'lobby' || ph === 'menu' ? p.photo + JSON.stringify(S.players.map(q => [q.avatar, q.color, q.name])) + S.phase : '');
     if(isRes && !p.late) return result(pb, p); clearTimeout(resT); resKey = '';
@@ -682,12 +684,12 @@ const Phone = (() => {
 
     if(ph === 'lobby' || ph === 'menu'){
       const taken = new Set(S.players.filter(q => q.pid !== me).map(q => q.avatar)), takenC = new Set(S.players.filter(q => q.pid !== me).map(q => q.color)), f = y.prof;
-      pb.innerHTML = `<section class="pcard"><div class="pc1"><label class="pcav">${av(p, 'xl', 'happy')}<input type="file" accept="image/*" id="photoin"><i><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z" fill="#fff" stroke="#16131f" stroke-width="2.4" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="#38c6ff" stroke="#16131f" stroke-width="2.4"/></svg></i></label><div><input id="rn" maxlength="14" value="${esc(p.name)}" aria-label="Your name" enterkeyhint="done">${f ? `<b class="ttl">${esc(f.title)}</b>` : ''}</div></div>
-          ${f ? `<div class="xpr">${ring(f)}<div><div class="xpb"><i style="width:${f.into / f.need * 100}%"></i></div><small>${f.need - f.into} XP to level ${f.lv + 1}</small></div></div><div class="pst"><div><b>${f.games}</b><small>Games</small></div><div><b>${f.wins}</b><small>Wins</small></div><div><b>${f.best}</b><small>Best game</small></div></div>` : ''}</section>${Secret.card()}
+      pb.innerHTML = `<section class="pcard"><div class="pc1"><button class="pcav" id="pcav8" aria-label="Your photo">${av(p, 'xl', 'happy')}<i><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z" fill="#fff" stroke="#16131f" stroke-width="2.4" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="#38c6ff" stroke="#16131f" stroke-width="2.4"/></svg></i></button><div><input id="rn" maxlength="14" value="${esc(p.name)}" aria-label="Your name" enterkeyhint="done">${f ? `<b class="ttl">${esc(f.title)}</b>` : ''}</div></div>
+          ${f ? `<div class="xpr">${ring(f)}<div><div class="xpb"><i style="width:${f.into / f.need * 100}%"></i></div><small>${f.need - f.into} XP to level ${f.lv + 1}</small></div></div><div class="pst"><div><b>${f.games}</b><small>Games</small></div><div><b>${f.wins}</b><small>Wins</small></div><div><b>${f.best}</b><small>Best game</small></div></div>` : ''}<button class="btn ph8b" id="phb8">${p.photo ? 'Edit my photo' : 'Add a photo'}</button></section>${Secret.card()}
         <h3 class="ph3">Pick your character</h3><div class="avgrid">${S.avatars.map((a, i) => `<button data-a="${a}" class="${a === p.avatar && !p.photo ? 'sel' : ''}" ${taken.has(a) ? 'disabled' : ''}>${Chars.svg(i, p.color, a === p.avatar ? 'happy' : 'ok')}</button>`).join('')}</div>
         <h3 class="ph3">Colour</h3><div class="colgrid">${S.colors.map(c => `<button data-c="${c}" style="background:${c}" class="${c === p.color ? 'sel' : ''}" ${takenC.has(c) ? 'disabled' : ''} aria-label="Colour"></button>`).join('')}</div>${p.photo ? '<button class="linkbtn" id="photoclr">Remove my photo and use a character</button>' : ''}<button class="btn hall7b" id="hallb">All-time leaderboard</button><div class="waitcard"><i></i><i></i><i></i> The host is picking a game</div>`; $('#hallb').onclick = () => Net.send({ t:'hall' });
-      $('#photoin').onchange = e => { const f = e.target.files && e.target.files[0]; if(f) uploadPhoto(f); }; const rn = $('#rn'); rn.onchange = () => { const v = rn.value.trim(); if(v && v !== p.name){ Me.set('name', v); Net.send({ t:'rename', name:v }); } rn.blur(); }; rn.onkeydown = e => { if(e.key === 'Enter') rn.blur(); };
-      Secret.wire(); const pc = $('#photoclr'), noPhoto = () => { Me.set('photo', null); Net.send({ t:'photo_clear' }); }; if(pc) pc.onclick = noPhoto;
+      $('#phb8').onclick = $('#pcav8').onclick = () => Photo8.open(); const rn = $('#rn'); rn.onchange = () => { const v = rn.value.trim(); if(v && v !== p.name){ Me.set('name', v); Net.send({ t:'rename', name:v }); } rn.blur(); }; rn.onkeydown = e => { if(e.key === 'Enter') rn.blur(); };
+      Secret.wire(); const pc = $('#photoclr'), noPhoto = () => { Me.set('photo', null); Photo8.forget(); Net.send({ t:'photo_clear' }); }; if(pc) pc.onclick = noPhoto;
       pb.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { Me.set('avatar', b.dataset.a); Net.send({ t:'profile', avatar:b.dataset.a }); if(P(me).photo) noPhoto(); FX.at(b, 'burst', { n:10, power:.55, r:9 }); buzz(12); });
       pb.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { Me.set('color', b.dataset.c); Net.send({ t:'profile', color:b.dataset.c }); FX.at(b, 'burst', { n:10, power:.5, r:8, colors:[b.dataset.c, '#fffaf0'] }); buzz(12); });
       return;
@@ -860,16 +862,6 @@ const Phone = (() => {
       return;
     }
     pb.innerHTML = look('Look at the TV!', '');
-  }
-  function uploadPhoto(file){
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => {
-      const s2 = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = 440;
-      c.getContext('2d').drawImage(img, (img.width - s2) / 2, (img.height - s2) / 2, s2, s2, 0, 0, 440, 440);
-      URL.revokeObjectURL(url); let q = .86, d = c.toDataURL('image/jpeg', q); while(d.length > 86000 && q > .3) d = c.toDataURL('image/jpeg', q -= .1); Me.set('photo', d); Net.send({ t:'photo', data:d }); toast('Looking good!');
-    };
-    img.onerror = () => toast('That photo didn\'t work. Try another.');
-    img.src = url;
   }
   function look(a, b){ const p = S && P(me); return `<div class="lookcard">${p ? av(p, 'mega', 'smug') : ''}<b>${a}</b><span>${b}</span></div>`; }
   const timer = () => '';                                         // the bar under the header shows the time on every screen
