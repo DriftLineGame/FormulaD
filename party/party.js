@@ -51,7 +51,9 @@ function dragDial(sv, nd, onMove, onEnd){
 }
 /* newest release or latest big update first. 1.0 = original, 1.5 = new graphics, 2.0 = the 7.0 rebuild */
 const ORDER = ['dm', 'meme', 'cap', 'geo', 'price', 'wave', 'imp', 'ms', 'so', 'pl', 'an', 'lm', 'sketch', 'rush', 'hilo', 'scale', 'hot', 'fib', 'quip', 'mlt'];
-setTimeout(() => ORDER.forEach(k => { GAMES[k].v = k === 'dm' ? '1.0' : ['meme', 'cap', 'geo', 'price', 'wave', 'imp'].includes(k) ? '2.0' : '1.5'; }), 0);
+document.addEventListener('DOMContentLoaded', () => ORDER.forEach(k => { GAMES[k].v = k === 'dm' ? '1.0' : ['meme', 'cap', 'geo', 'price', 'wave', 'imp'].includes(k) ? '2.0' : '1.5'; }));
+const LITE = new Set(['hot', 'scale', 'hilo', 'rush', 'sketch', 'fib', 'mlt', 'quip', 'lm', 'an', 'so', 'ms']);          /* games in a bright room: dark lettering */
+const ROOM = { hot:'#ffc4b4', scale:'#c0e8d3', hilo:'#b9e2e0', rush:'#ffd78a', sketch:'#ffdcc0', fib:'#ffe2a6', mlt:'#ffd0e0', quip:'#ffeca6', lm:'#cbc8f7', an:'#c0e5f2', so:'#d5e8ba', ms:'#eecbe6' };
 const vname = k => `${GAMES[k].name.replace(' 2.0', '')} <i class="v71">${GAMES[k].v}</i>`;
 const ic = (k, c = '') => `<img class="gic ${c}" src="icons/${k}.webp" alt="" draggable="false">`;
 const unit = (n, u) => n === 1 ? u.replace('people', 'person').replace(/\b(wins|bullseyes|truths|votes|imposters|escapes|times|sweeps|takes|guesses|prices|drawings)\b/, w => w === 'guesses' ? 'guess' : w.slice(0, -1)) : u;
@@ -175,7 +177,7 @@ function boot(){
   setTimeout(() => $('#splash').remove(), 1700);
   if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); Lands.load(); Conts.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
   else if(h.startsWith('join/') || h.startsWith('play/')){ role = 'phone'; code = h.split('/')[1].toUpperCase(); document.body.className = 'phone'; Shapes.load(); FX.init(); const s = store.get('seat'); if(s && s.code === code) me = s.pid; Phone.render(); Server.find().then(() => Net.open()); }
-  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=7.1').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
+  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=8.0').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
   else home();
 }
 function home(){
@@ -210,16 +212,16 @@ const TV = (() => {
     new MutationObserver(refit).observe($('#stage'), { childList:true, subtree:true }); addEventListener('resize', () => { document.querySelectorAll('[data-fw]').forEach(e => { delete e.dataset.fw; }); refit(); }); document.fonts && document.fonts.ready.then(refit); document.fonts && document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', () => { document.querySelectorAll('[data-fw]').forEach(e => { delete e.dataset.fw; }); refit(); });
     $('#resume').onclick = () => Net.send({ t:'pause' });
     $('#app').addEventListener('click', e => { const el = e.target.closest('[data-who]'); if(el) kickCard(el.dataset.who); });
-    addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
-      if(e.code === 'Escape') { $('#modal').hidden = true; G7.closeHall(); } else if(e.key === 'l' && !g) Net.send({ t:'hall' }); else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(/^Arrow(Left|Right)$/.test(e.code) && !g && $('#cards71')) menuPage(e.code === 'ArrowRight' ? 1 : -1); else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
-    if(!qs.has('no3d')) import('./worlds.js?v=7.1').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
+    addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S || L8.key(e)) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
+      if(e.code === 'Escape') { $('#modal').hidden = true; G7.closeHall(); } else if(e.key === 'l' && !g) Net.send({ t:'hall' }); else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
+    if(!qs.has('no3d')) import('./worlds.js?v=8.0').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
   }
   const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
   const full = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
   /* tell the 3D stage what screen we're on */
   function stage(){
     if(!window.Stage || !S) return; const ph = S.phase, art = p => ({ color:p.color, photo:!!p.photo, src:p.photo ? `${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}` : 'data:image/svg+xml;utf8,' + encodeURIComponent(Chars.svg(S.avatars.indexOf(p.avatar), p.color, 'happy').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="276" ')) }), rank = [...S.players].filter(p => !p.gone).sort((a, b) => b.score - a.score), top = rank.slice(0, 3).map(art);
-    Stage.set({ lobby:['lobby', 'menu', 'vote'].includes(ph), color:bgFor(), game:ph === 'vote_r' ? 'gold' : S.game, mode:ph === 'intro' && S.game !== 'hot' ? 'intro' : ph === 'podium' ? 'podium' : ph === 'scores' ? 'win' : 'play', players:top, ph, crew:rank.filter(p => !p.late).map(p => Object.assign(art(p), { name:p.name })) });
+    document.body.classList.toggle('lite', LITE.has(S.game) && document.body.dataset.game !== '' || ph === 'scores' || ph === 'podium'); Stage.set({ shelf:['lobby', 'menu', 'vote', 'vote_r'].includes(ph), color:bgFor(), game:ph === 'vote_r' ? 'gold' : S.game, mode:ph === 'intro' && S.game !== 'hot' ? 'intro' : ph === 'podium' ? 'podium' : ph === 'scores' ? 'win' : 'play', players:top, ph, crew:rank.filter(p => !p.late).map(p => Object.assign(art(p), { name:p.name })) });
   }
   function modal(html){ const m = $('#modal'); m.innerHTML = `<div class="mcard sticker">${html}</div>`; m.hidden = false; m.onclick = e => { if(e.target === m || e.target.closest('[data-x]')) m.hidden = true; }; return m; }
   function kickCard(pid){
@@ -227,16 +229,12 @@ const TV = (() => {
     const m = modal(`${av(p, 'huge')}<h2>${esc(p.name)}</h2><p>${p.bot ? 'Bot player' : p.online ? 'Connected' : 'Phone is offline'} · ${p.score} points${p.lv ? ` · Level ${p.lv}` : ''}</p>${playing ? '<small>A bot finishes this round for them, then they leave.</small>' : ''}<button class="btn big red" data-k="0">Remove ${esc(p.name)}</button>${p.bot ? '' : '<button class="btn red2" data-k="1">Remove and block this phone</button>'}<button class="btn ghost" data-x>Cancel</button>`);
     m.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { Net.send({ t:'kick', pid, block:b.dataset.k === '1' }); m.hidden = true; Hype.say(`${esc(p.name)} has left the party`); });
   }
-  function settings(){
-    const seg = (k, o) => `<div class="seg" data-s="${k}">${o.map(([v, n]) => `<button data-v="${v}" class="${(k === 'bold' ? (S.cfg.bold ? '1' : '0') : S.cfg[k]) === v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-    const m = modal(`<h2>Game settings</h2><label>Timers</label>${seg('pace', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']])}<label>Game length</label>${seg('len', [['short', 'Short'], ['normal', 'Normal'], ['long', 'Long']])}<label>Prompts</label>${seg('bold', [['0', 'Everyone'], ['1', 'Bolder']])}<small>Bolder adds exes, bad decisions and darker jokes to Meme Deck, Slide into DMs, Most Likely To and Quip Clash.</small><label>Sound effects</label><div class="seg" data-sv>${[[0, 'Off'], [.35, 'Quiet'], [.7, 'Normal'], [1, 'Loud']].map(([v, n]) => `<button data-v="${v}" class="${Snd.vol === v ? 'on' : ''}">${n}</button>`).join('')}</div><label>Monty, your host</label><div class="seg" data-hv>${[[0, 'Off'], [.45, 'Quiet'], [.9, 'Normal'], [1, 'Loud']].map(([v, n]) => `<button data-v="${v}" class="${Host.vol === v ? 'on' : ''}">${n}</button>`).join('')}</div><label>How much he talks</label><div class="seg" data-ht>${[['less', 'Less'], ['more', 'More']].map(([v, n]) => `<button data-v="${v}" class="${store.get('hosttalk', 'less') === v ? 'on' : ''}">${n}</button>`).join('')}</div><small>${Host.live_on ? 'Monty can say your names and answers.' : 'Monty is using recorded lines only. Names turn on once the server has set up his voice.'}</small><p class="keys"><kbd>V</kbd> voice <kbd>Space</kbd> pause <kbd>→</kbd> skip <kbd>F</kbd> full screen <kbd>S</kbd> showcase</p><button class="btn ghost" data-u>Unblock removed phones</button><button class="btn big" data-x>Done</button><a class="crd" href="https://github.com/driftlinegame/FormulaD/blob/main/party/CREDITS.md" target="_blank" rel="noopener">Art credits</a>`);
-    m.querySelectorAll('[data-s] button').forEach(b => b.onclick = () => { const k = b.parentNode.dataset.s; Net.send({ t:'cfg', [k]:b.dataset.v }); b.parentNode.querySelectorAll('button').forEach(q => q.classList.toggle('on', q === b)); }); m.querySelectorAll('[data-hv] button').forEach(b => b.onclick = () => { Host.vol = +b.dataset.v; m.querySelectorAll('[data-hv] button').forEach(q => q.classList.toggle('on', q === b)); Host.stop(); Host.say('wow'); }); m.querySelectorAll('[data-sv] button').forEach(b => b.onclick = () => { Snd.unlock(); Snd.vol = +b.dataset.v; m.querySelectorAll('[data-sv] button').forEach(q => q.classList.toggle('on', q === b)); Snd.play('tada', { once:200 }); }); m.querySelectorAll('[data-ht] button').forEach(b => b.onclick = () => { store.set('hosttalk', b.dataset.v); m.querySelectorAll('[data-ht] button').forEach(q => q.classList.toggle('on', q === b)); }); m.querySelector('[data-u]').onclick = () => { Net.send({ t:'unblock' }); toast('Everyone can join again'); };
-  }
+  const settings = () => { L8.setC({ full, showcase, kickCard }); L8.settings(); };
   /* the animated 3D reel: runs over the lobby, says hi to people who join, and gets out of the way when a game starts */
   let reel = null, showPh = '', seen = [];
   function showcase(){
     if(reel || !S) return; showPh = S.phase; seen = S.players.map(p => p.pid); reel = {}; $('#modal').hidden = true;
-    import('./showcase.js?v=7.1').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
+    import('./showcase.js?v=8.0').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
   }
   function showTick(){ if(!reel || !reel.running) return; if(S.phase !== showPh) return reel.stop(); S.players.forEach(p => { if(!seen.includes(p.pid)){ seen.push(p.pid); reel.joined(`${av(p, '', 'happy')}<span>${esc(p.name)} is in!</span>`); } }); }
   function host(){
@@ -260,7 +258,7 @@ const TV = (() => {
     host(); showTick(); $('#paused').hidden = !S.paused;
     const key = S.phase + '|' + (S.ep || 0) + '|' + (S.round || '') + '|' + (S.quip ? S.quip.idx : '') + '|' + (S.game || '');
     const st = $('#stage');
-    if(key !== shown){ const big = shown.split('|')[0] !== S.phase && /^(lobby|menu|vote|intro|scores|podium)$/.test(S.phase); shown = key; lastT = -1; timers.forEach(clearTimeout); timers = []; st.innerHTML = ''; st.className = 'stage ph-' + S.phase; G7.closeHall(); if(big && S.phase !== 'scores'){ wipe(); Snd.play('wipe'); } else if(big) Snd.play('whoosh'); st.style.setProperty('--gc', bgFor()); enter(st); stage(); Host.cue(); }
+    if(key !== shown){ const big = shown.split('|')[0] !== S.phase && /^(lobby|menu|vote|intro|scores|podium)$/.test(S.phase); shown = key; lastT = -1; timers.forEach(clearTimeout); timers = []; st.innerHTML = ''; st.className = 'stage ph-' + S.phase; G7.closeHall(); if(big && !/^(scores|lobby|menu|vote)$/.test(S.phase)){ wipe(); Snd.play('wipe'); } else if(big) Snd.play('whoosh'); st.style.setProperty('--gc', bgFor()); enter(st); stage(); Host.cue(); }
     else update(st);
   }
   function wipe(){                                               // slanted panels slam across with the game's 3D icon in the middle
@@ -282,38 +280,11 @@ const TV = (() => {
 
   const row = (p, info, pts, bull, cls = '', extra = '') => `<div class="wrow ${cls}" data-pid="${p.pid}" style="--c:${p.color}">${av(p, '', pts > 0 ? 'happy' : 'sad')}<b>${esc(p.name)}</b><small>${info}</small>${extra}<span class="${bull ? 'bull' : ''}">${pts ? '+' + pts : 'miss'}</span></div>`;
   function show(pid){ const r = document.querySelector(`.wrow[data-pid="${pid}"]`); if(!r) return; r.classList.add('in'); if(r.querySelector('.bull')) later(260, () => FX.at(r.querySelector('.bull'), 'burst', { n:12, power:.7, r:7 })); }
-  const ctx = () => ({ head, later, timerHtml, update, row, show, redo:() => { shown = ''; render(); } });
+  const ctx = () => ({ head, later, timerHtml, update, row, show, joinUrl, showcase, full, kickCard, hello, redo:() => { shown = ''; render(); } });
   function enter(st){
     const ph = S.phase, g = GAMES[S.game];
+    if(L8.tv(st, ctx())) return;
     if(G7.tv(st, ctx()) || G6.tv(st, ctx()) || G5.tv(st, ctx()) || G4.tv(st, ctx()) || G3.tv(st, ctx())) return;
-    if(ph === 'lobby' || ph === 'menu'){
-      const url = joinUrl();
-      const sorted = [...S.players].sort((a, b) => b.score - a.score);
-      st.innerHTML = `<div class="lobby">
-        <div class="lleft"><h1 class="wordmark big">SCODE<b>PARTY</b></h1>
-          <div class="joinbox sticker"><div id="qr" class="qr"></div><div><span>Join on your phone</span><b class="bigcode">${S.code}</b><small>${esc(url.replace(/^https?:\/\//, ''))}</small></div></div>
-          <div class="nightbar sticker ${S.night ? 'on' : ''}"><button id="nightbtn"><i></i></button><div><b>Non-stop show ${S.night ? 'ON' : 'OFF'}</b><small>${S.night ? 'Phones vote on the next game while the scores are up.' : 'Come back to this menu after every game.'}</small></div>
-            <button class="btn vote" id="votebtn">Let the phones vote</button></div></div>
-        <div class="lmid"><div class="mh71"><h3 class="label">PICK A GAME</h3><button class="sur71" id="surp">${ic('cube')}<b>Surprise me</b></button></div><div class="pg71"><button class="ar71" id="pgl" aria-label="Newer games"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div class="cards71" id="cards71"></div><button class="ar71" id="pgr" aria-label="Older games"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div><div class="dots71" id="dots71"></div>
-          <p class="hint">${S.players.length < 3 ? 'Need at least 3 players to start.' : 'Pick a game, or let the phones vote!'} Click a player's name to remove them.</p></div>
-        <div class="lright sticker"><h3>${ph === 'menu' && S.players.some(p => p.score) ? 'Standings' : `Players <span>${S.players.length}/12</span>`}</h3><div class="plist" id="plist"></div></div></div>`;
-      try{ new QRCode($('#qr'), { text:url, width:180, height:180, colorDark:'#1b1033', colorLight:'#ffffff' }); }catch(e){ $('#qr').textContent = S.code; }
-      menuPage(0);
-      $('#surp').onclick = () => { const ks = Object.keys(GAMES), f = ks.filter(k => !(S.played || []).includes(k)), o = f.length ? f : ks; Net.send({ t:'start', game:o[Math.random() * o.length | 0] }); };
-      $('#nightbtn').onclick = () => Net.send({ t:'night', on:!S.night });
-      $('#votebtn').onclick = () => Net.send({ t:'vote' });
-      update(st); return;
-    }
-    if(ph === 'vote' || ph === 'vote_r'){
-      const v = S.vote, r = ph === 'vote_r';
-      const max = r ? Math.max(1, ...Object.values(v.tally)) : 1;
-      st.innerHTML = `<div class="votescr"><h1 class="shout">${r ? 'NEXT UP…' : 'VOTE FOR THE NEXT GAME!'}</h1><p class="sub">${r ? '' : 'Pick on your phone'}</p>
-        <div class="vopts">${v.opts.map((k, i) => { const x = GAMES[k], n = r ? v.tally[k] : 0, win = r && v.winner === k;
-          return `<div class="vopt sticker ${win ? 'win' : r ? 'lose' : ''}" style="--c:${x.color};animation-delay:${i * .12}s">${ic(k)}<b>${vname(k)}</b><small>${x.blurb}</small>${r ? `<div class="vcount">${n} vote${n === 1 ? '' : 's'}</div>` : ''}</div>`; }).join('')}</div>
-        ${r ? '' : timerHtml() + '<div id="who"></div>'}</div>`;
-      if(r) later(500, () => { FX.speed(); FX.at(st.querySelector('.vopt.win'), 'burst', { n:44 }); }); else update(st);
-      return;
-    }
     if(ph === 'intro' && S.game === 'hot'){
       // a longer animated demo: a sample round acted out on a mini dial
       const demo = [{ v:12, c:'#2f6fe0', a:'🐧', n:'Mom' }, { v:78, c:'#e3262e', a:'🦊', n:'Dad' }, { v:91, c:'#2fa65a', a:'🐯', n:'Kate' }, { v:30, c:'#f2a900', a:'🐙', n:'LJ' }];
@@ -563,17 +534,8 @@ const TV = (() => {
     return `<div class="by" style="--c:${p.color}">${av(p)}<b>${esc(p.name)}</b><span class="votes">${n} vote${n === 1 ? '' : 's'}</span></div>
       <div class="vchips">${voters.map(v => av(P(v), 'tiny')).join('')}</div>${sweep ? '<div class="sweep">CLEAN SWEEP!</div>' : ''}`;
   }
-  /* the game menu: five to a page, newest and most recently updated first */
-  let page = 0;
-  function menuPage(d){
-    const box = $('#cards71'); if(!box) return; const n = Math.ceil(ORDER.length / 5); page = (page + d + n) % n;
-    box.className = 'cards71' + (d > 0 ? ' fr' : d < 0 ? ' fl' : ''); box.innerHTML = ORDER.slice(page * 5, page * 5 + 5).map((k, i) => { const x = GAMES[k], pl = (S.played || []).includes(k); return `<button class="gc71" data-g="${k}" style="--c:${x.color};--i:${i}"><div class="ga71">${ic(k)}${k === 'dm' ? '<em class="nw71">NEW</em>' : ''}${pl ? '<em class="pl71">Played</em>' : ''}</div><b>${x.name.replace(' 2.0', '')}</b><i>${x.v}</i><small>${x.blurb}</small></button>`; }).join('');
-    $('#dots71').innerHTML = Array.from({ length:n }, (_, i) => `<button data-p="${i}" class="${i === page ? 'on' : ''}" aria-label="Page ${i + 1}">${i + 1}</button>`).join(''); $('#dots71').querySelectorAll('button').forEach(b => b.onclick = () => { b.blur(); if(+b.dataset.p !== page) menuPage(+b.dataset.p - page); });
-    $('#pgl').onclick = e => { e.currentTarget.blur(); menuPage(-1); }; $('#pgr').onclick = e => { e.currentTarget.blur(); menuPage(1); };
-    box.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { Snd.unlock(); Net.send({ t:'start', game:b.dataset.g }); });
-  }
   /* names always fit: shrink the letters a little instead of cutting the name off */
-  const FIT = '.gc71 > b, .podium h1, .pod > b, .swin3 b em, .prow b, .srow > b, .wrow > b, .sus > b, .ord > b, .pill > b, .ccard small, .win7 > b, .z7 > b, .hp7 b, .bn6 > b, .jd6 > b, .psy > b, .swin3 > b.one, .award b, .hi71 b, .imps b, .nc7 b, .cm > b';
+  const FIT = '.cast8 b, .row8 b, .pp8 b, .fopts .fopt, .podium h1, .pod > b, .swin3 b em, .prow b, .srow > b, .wrow > b, .sus > b, .ord > b, .pill > b, .ccard small, .win7 > b, .z7 > b, .hp7 b, .bn6 > b, .jd6 > b, .psy > b, .swin3 > b.one, .award b, .hi71 b, .imps b, .nc7 b, .cm > b';
   function fit71(){ document.querySelectorAll(FIT).forEach(e => { if(!e.clientWidth || e.dataset.fw === e.textContent + e.clientWidth) return; e.style.fontSize = ''; const z = parseFloat(getComputedStyle(e).fontSize); let k = 1; while(e.scrollWidth > e.clientWidth && k > .4){ k -= .05; e.style.fontSize = (z * k / innerWidth * 100).toFixed(3) + 'vw'; } e.dataset.fw = e.textContent + e.clientWidth; }); }
   let fq = 0; const refit = window.refit71 = () => { if(!fq) fq = requestAnimationFrame(() => { fq = 0; fit71(); }); };
   /* somebody new: their face gets the whole screen for a moment */
@@ -584,16 +546,7 @@ const TV = (() => {
   function update(st){
     const ph = S.phase;
     if(ph === 'lobby' || ph === 'menu'){
-      const pl = $('#plist'); if(!pl) return; hello();
-      const h3 = $('.lright h3'); if(h3 && (ph === 'lobby' || !S.players.some(p => p.score))) h3.innerHTML = `Players <span>${S.players.length}/12</span>`;
-      const hint = $('.lmid .hint'); if(hint) hint.textContent = (S.players.length < 3 ? 'Need at least 3 players to start.' : 'Pick a game, or let the phones vote!') + ' Click a player\'s name to remove them.';
-      const rows = ph === 'menu' ? [...S.players].sort((a, b) => b.score - a.score) : S.players;
-      const sig = JSON.stringify(rows.map(p => [p.pid, p.avatar, p.color, p.score, p.online, p.photo, p.lv, p.name]));
-      if(pl.dataset.sig === sig) return; pl.dataset.sig = sig;
-      const n = rows.length, best = rows[0] && rows[0].score; pl.className = 'plist cast71 c' + (n <= 2 ? 1 : n <= 6 ? 2 : 3) + (n > 9 ? ' r4' : '');
-      pl.innerHTML = rows.map((p, k) => `<div data-who="${p.pid}" class="prow ${p.online ? '' : 'off'} ${ph === 'menu' && best && p.score === best ? 'lead' : ''}" style="--c:${p.color}"><div class="pp71">${av(p, '', 'happy')}${ph === 'menu' && best ? `<i class="rk71">${k + 1}</i>` : ''}</div><b>${esc(p.name)}</b><small>${ph === 'menu' && best ? `${p.score.toLocaleString('en-CA')} pts` : p.bot ? 'Bot' : p.online ? (p.lv ? `Level ${p.lv}` : 'Ready') : 'Offline'}</small></div>`).join('') || '<p class="hint">Scan the code to join!</p>'; fit71();
-      
-      return;
+      return L8.people();
     }
     const liveSrc = ph === 'wave_guess' && S.wave.kind === 'live' ? S.wave.live : ph === 'hot_q' && S.hot.kind === 'live' ? S.hot.live : null;
     if(liveSrc){
@@ -680,7 +633,7 @@ const Phone = (() => {
   }
   function ring(prof, size = 46){ const k = prof ? prof.into / prof.need : 0, c = 2 * Math.PI * 19; return `<svg class="lvr" viewBox="0 0 44 44" style="width:${size}px;height:${size}px"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" class="on" style="stroke-dasharray:${c};stroke-dashoffset:${c * (1 - k)}"/><text x="22" y="27.5">${prof ? prof.lv : 1}</text></svg>`; }
   function joinScreen(root){
-    if(shown === 'join' + gone) return; shown = 'join' + gone; document.body.style.setProperty('--bg', '#2f5bff'); Pat.phone('lobby', '#2f5bff'); const nm = Me.get('name') || '', ph = Me.get('photo');
+    if(shown === 'join' + gone) return; shown = 'join' + gone; document.body.style.setProperty('--bg', '#f3f4f8'); document.body.classList.add('day'); const nm = Me.get('name') || '', ph = Me.get('photo');
     if(gone !== null){ root.innerHTML = `<div class="bgfx">${shapes(8)}</div><div class="pwrap center"><div class="bye">${Chars.svg(2, '#ffd23f', 'sad')}</div><h1 class="logo small">You've left the party</h1><p>${gone ? 'The host blocked this phone from the room.' : 'The host removed you from the room.'}</p>${gone ? '' : '<button class="btn big" id="again">Ask to join again</button>'}</div>`; const a = $('#again'); if(a) a.onclick = () => { gone = null; render(); }; return; }
     root.innerHTML = `<div class="bgfx">${shapes(8)}</div><div class="pwrap center"><h1 class="wordmark">SCODE<b>PARTY</b></h1><div class="roomtag">ROOM <b>${esc(code || '')}</b></div>
       <form id="jf" class="stack jcard">${nm ? `<div class="wb">${ph ? `<span class="av xl"><img src="${ph}" alt=""></span>` : `<span class="av xl chr" style="--c:#ffd23f">${Chars.svg(6, '#ffd23f', 'happy')}</span>`}<p>Welcome back!</p></div>` : `<div class="wb"><span class="av xl chr" style="--c:#ffd23f">${Chars.svg(6, '#ffd23f', 'happy')}</span><p>What should we call you?</p></div>`}<input id="jn" maxlength="14" placeholder="Your name" autocomplete="off" enterkeyhint="go" value="${esc(nm)}"><button class="btn big">Join the party</button></form><small class="pow">Made and powered by SCODE</small></div>`;
@@ -713,7 +666,7 @@ const Phone = (() => {
     const root = $('#app');
     if(!me || !S || !P(me)) return joinScreen(root);
     const p = P(me), y = S.you || {}, ph = S.phase, isRes = /_r$|_fr$|_br$/.test(ph) && ph !== 'vote_r' && !(ph === 'an_r' && !S.an.res.over); shell(root, p);
-    $('#ppause').hidden = !S.paused; document.body.style.setProperty('--bg', bgFor()); document.body.dataset.ph = ph; Pat.phone(['lobby', 'menu', 'vote', 'vote_r'].includes(ph) ? 'lobby' : ['scores', 'podium'].includes(ph) ? 'gold' : S.game, bgFor()); document.body.dataset.game = ['lobby', 'menu', 'vote', 'vote_r', 'scores', 'podium'].includes(ph) ? '' : S.game || ''; header(p, isRes && !p.late);
+    const day = ['lobby', 'menu', 'vote', 'vote_r', 'scores', 'podium'].includes(ph), wall = day ? '#f3f4f8' : ROOM[S.game] || bgFor(); $('#ppause').hidden = !S.paused; document.body.style.setProperty('--bg', wall); document.body.classList.toggle('day', day); document.body.classList.toggle('lite', !day && LITE.has(S.game)); document.body.dataset.ph = ph; if(!day) Pat.phone(S.game, wall); document.body.dataset.game = ['lobby', 'menu', 'vote', 'vote_r', 'scores', 'podium'].includes(ph) ? '' : S.game || ''; header(p, isRes && !p.late);
     const mk = ph + S.round + 'e' + (S.ep || 0) + (S.wave ? S.wave.round : '') + (S.sketch ? S.sketch.art : ''); if(mk !== memKey){ memKey = mk; const keep = { sk:mem.sk, skFor:mem.skFor, skc:mem.skc, skw:mem.skw }; mem = keep; draft = ph === 'quip_w' && draft._q ? draft : { _q:ph === 'quip_w' }; Phone._dv = Phone._gv = null; $('#tbar')._tot = 0; window.scrollTo(0, 0); }
     const pb = $('#pb'), y2 = Object.assign({}, y, { gvote:ph === 'scores' ? 0 : y.gvote, lines:0, prof:ph === 'lobby' || ph === 'menu' ? y.prof : 0, rp:0, xp:0 }), key = mk + '|' + (S.quip ? S.quip.idx : '') + (ph === 'imp_talk' ? S.imp.talked.includes(me) : '') + '|' + JSON.stringify(y2) + '|' + (ph === 'lobby' || ph === 'menu' ? p.photo + JSON.stringify(S.players.map(q => [q.avatar, q.color, q.name])) + S.phase : '');
     if(isRes && !p.late) return result(pb, p); clearTimeout(resT); resKey = '';

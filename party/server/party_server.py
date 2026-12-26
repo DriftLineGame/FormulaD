@@ -14,7 +14,7 @@ import packs as PK
 import voice as VC
 import profiles as PROF
 
-VERSION = "7.1"
+VERSION = "8.0"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -88,7 +88,7 @@ class Room(G3.Games3, G4.Games4, G6.Games6, G7.Games7):
         self.deadline = None
         self.wait_from = None      # when every input is in, move on a moment later
         self.used = {"mlt": set(), "quip": set(), "final": set(), "imp": set(), "wave": set(), "fib": set(), "hot": set(), "scale": set(), "geo": set(), "price": set(), "hilo": set(), "rush": set(), "sketch": set()}
-        self.cfg = dict(pace="normal", len="normal", bold=False)
+        self.cfg = dict(pace="normal", len="normal", bold=False, off=[])
         self.paused = None         # seconds that were left when the host paused
         self.banned = set()        # phones the host blocked
         self.levelups = []
@@ -304,7 +304,10 @@ class Room(G3.Games3, G4.Games4, G6.Games6, G7.Games7):
             l = [g for g in l if g != (self.played[-1] if self.played else None)]
             random.shuffle(l)
             return sorted(l, key=lambda g: self.played.count(g))
-        o = order(HEADLINERS)[:2] + order([g for g in GAME_IDS if g not in HEADLINERS])[:1]
+        off = self.cfg["off"]                                             # games switched off in Settings stay out of the vote
+        a, b = order([g for g in HEADLINERS if g not in off]), order([g for g in GAME_IDS if g not in HEADLINERS and g not in off])
+        o = a[:2] + b[:1]
+        o += [g for g in a[2:] + b[1:] if g not in o][:3 - len(o)]
         random.shuffle(o)
         return o
 
@@ -1156,6 +1159,10 @@ async def handle(ws, me, m, ip):
                 room.cfg["bold"] = m["bold"] == "1"
             if m.get("len") in LENGTH:
                 room.cfg["len"] = m["len"]
+            if isinstance(m.get("off"), list):
+                off = [g for g in GAME_IDS if g in m["off"]]
+                if len(GAME_IDS) - len(off) >= 4:                           # always leave enough for a vote
+                    room.cfg["off"] = off
             return await broadcast(room)
         if t == "pace" and isinstance(m.get("ms"), (int, float)) and room.deadline and room.paused is None and re.search(r"(_r|_gr|_fr|_br|_vr|_i|_break)$|^(scores|intro)$", ph) and ph not in INPUT_PHASES:
             now, ms = time.time(), max(0.3, min(12, m["ms"] / 1000))          # the TV knows how long Monty needs: finish early, or hold a reveal until his line is done
