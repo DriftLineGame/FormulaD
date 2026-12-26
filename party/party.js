@@ -182,7 +182,7 @@ function boot(){
   setTimeout(() => $('#splash').remove(), 1700);
   if(h === 'tv'){ role = 'tv'; document.body.className = 'tv'; Shapes.load(); Lands.load(); Conts.load(); FX.init(); TV.build(); Server.find().then(() => Net.open()); }
   else if(h.startsWith('join/') || h.startsWith('play/')){ role = 'phone'; code = h.split('/')[1].toUpperCase(); document.body.className = 'phone'; Shapes.load(); FX.init(); const s = store.get('seat'); if(s && s.code === code) me = s.pid; Phone.render(); Server.find().then(() => Net.open()); }
-  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=8.2').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
+  else if(h === 'show'){ role = 'show'; import('./showcase.js?v=8.3').then(m => m.Showcase.start({ solo:true, manual:qs.has('hold'), onExit(){ location.hash = ''; location.reload(); } }).then(() => { if(qs.has('hold')){ document.querySelector('#show').classList.add('ready'); window.__show = m.Showcase; } })); }
   else home();
 }
 function home(){
@@ -194,7 +194,9 @@ function home(){
   $('#hj').onsubmit = e => { e.preventDefault(); const c = $('#hc').value.trim().toUpperCase(); if(c.length === 4){ location.hash = 'join/' + c; location.reload(); } };
   $('#htv').onclick = () => { location.hash = 'tv'; location.reload(); }; $('#hshow').onclick = () => { location.hash = 'show'; location.reload(); };
 }
-function render(){ if(role === 'tv') TV.render(); else if(role === 'phone') Phone.render(); }
+/* a new photo shows up everywhere at once, even in the middle of a question */
+const shot8 = {}; function freshPhotos(){ if(!S || !Server.base) return; let any = false; S.players.forEach(p => { const k = S.code + p.pid, v = p.photo + '|' + p.fr + p.fw; if(shot8[k] === v) return; const had = shot8[k] !== undefined; shot8[k] = v; if(!had || !p.photo) return; any = true; document.querySelectorAll(`img[src*="/photo/${S.code}/${p.pid}?"]`).forEach(i => { const u = photoUrl(p); if(i.getAttribute('src') === u) return; i.src = u; const w = i.parentNode; if(w.classList.contains('hasph') || w.classList.contains('ph8')){ w.className = w.className.split(/\s+/).filter(c => !/^(fr8|fr-.+|fw\d)$/.test(c)).join(' ') + ' ' + frm(p); } }); }); if(any && role === 'tv') TV.photos(); }
+function render(){ freshPhotos(); if(role === 'tv') TV.render(); else if(role === 'phone') Phone.render(); }
 /* floating background shapes (Jackbox-style) */
 function shapes(n = 14){
   const kinds = ['circ', 'ring', 'sq', 'tri', 'zig', 'plus', 'pill'];
@@ -219,15 +221,17 @@ const TV = (() => {
     $('#app').addEventListener('click', e => { const el = e.target.closest('[data-who]'); if(el) kickCard(el.dataset.who); });
     addEventListener('keydown', e => { if(/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !S || L8.key(e)) return; const g = !['lobby', 'menu', 'podium'].includes(S.phase);
       if(e.code === 'Escape') { $('#modal').hidden = true; G7.closeHall(); } else if(e.key === 'l' && !g) Net.send({ t:'hall' }); else if(e.code === 'Space' && g){ e.preventDefault(); Net.send({ t:'pause' }); } else if(e.code === 'ArrowRight' && g) Net.send({ t:'skip' }); else if(e.key === 'f') full(); else if(e.key === 's' && !g) showcase(); else if(e.key === 'v'){ Host.vol = Host.vol > 0 ? 0 : .9; toast(Host.vol > 0 ? 'Host voice on' : 'Host voice off'); } });
-    if(!qs.has('no3d')) import('./worlds.js?v=8.2').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
+    if(!qs.has('no3d')) import('./worlds.js?v=8.3').then(m => { m.Stage.init(); window.Stage = m.Stage; document.body.classList.add('has3d'); if(S) stage(); }).catch(() => {});
   }
   const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#join/' + S.code;
   const full = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
+  const art = p => ({ color:p.color, fr:p.photo ? p.fr : '', photo:!!p.photo, src:p.photo ? `${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}` : 'data:image/svg+xml;utf8,' + encodeURIComponent(Chars.svg(S.avatars.indexOf(p.avatar), p.color, 'happy').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="276" ')) }), crew8 = () => [...S.players].filter(p => !p.gone && !p.late).sort((a, b) => b.score - a.score).map(p => Object.assign(art(p), { name:p.name }));
   /* tell the 3D stage what screen we're on */
   function stage(){
-    if(!window.Stage || !S) return; const ph = S.phase, art = p => ({ color:p.color, fr:p.photo ? p.fr : '', photo:!!p.photo, src:p.photo ? `${Server.base}/photo/${S.code}/${p.pid}?v=${p.photo}` : 'data:image/svg+xml;utf8,' + encodeURIComponent(Chars.svg(S.avatars.indexOf(p.avatar), p.color, 'happy').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="276" ')) }), rank = [...S.players].filter(p => !p.gone).sort((a, b) => b.score - a.score), top = rank.slice(0, 3).map(art);
+    if(!window.Stage || !S) return; const ph = S.phase, rank = [...S.players].filter(p => !p.gone).sort((a, b) => b.score - a.score), top = rank.slice(0, 3).map(art);
     document.body.classList.toggle('lite', LITE.has(S.game) && document.body.dataset.game !== '' || ph === 'scores' || ph === 'podium'); Stage.set({ shelf:['lobby', 'menu', 'vote', 'vote_r'].includes(ph), color:bgFor(), game:ph === 'vote_r' ? 'gold' : S.game, mode:ph === 'intro' && S.game !== 'hot' ? 'intro' : ph === 'podium' ? 'podium' : ph === 'scores' ? 'win' : 'play', players:top, ph, crew:rank.filter(p => !p.late).map(p => Object.assign(art(p), { name:p.name })) });
   }
+  const photos = () => { if(!window.Stage || !Stage.photos) return; Stage.photos(crew8()); };
   function modal(html){ const m = $('#modal'); m.innerHTML = `<div class="mcard sticker">${html}</div>`; m.hidden = false; m.onclick = e => { if(e.target === m || e.target.closest('[data-x]')) m.hidden = true; }; return m; }
   function kickCard(pid){
     const p = P(pid); if(!p) return; const playing = !['lobby', 'menu', 'scores', 'podium'].includes(S.phase);
@@ -239,7 +243,7 @@ const TV = (() => {
   let reel = null, showPh = '', seen = [];
   function showcase(){
     if(reel || !S) return; showPh = S.phase; seen = S.players.map(p => p.pid); reel = {}; $('#modal').hidden = true;
-    import('./showcase.js?v=8.2').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
+    import('./showcase.js?v=8.3').then(m => { reel = m.Showcase; window.Stage && Stage.stop(); reel.start({ manual:qs.has('hold'), room:{ code:S.code, url:joinUrl() }, onExit(){ reel = null; window.Stage && Stage.resume(); } }); }).catch(() => { reel = null; toast('The showcase could not load'); });
   }
   function showTick(){ if(!reel || !reel.running) return; if(S.phase !== showPh) return reel.stop(); S.players.forEach(p => { if(!seen.includes(p.pid)){ seen.push(p.pid); reel.joined(`${av(p, '', 'happy')}<span>${esc(p.name)} is in!</span>`); } }); }
   function host(){
@@ -589,7 +593,7 @@ const TV = (() => {
     el.innerHTML = `${Chars.sticker(m.e)}${p ? `<small style="background:${p.color}">${esc(p.name)}</small>` : ''}`;
     document.body.appendChild(el); setTimeout(() => el.remove(), 3600);          /* emojis are silent on purpose */
   }
-  return { build, render, tick, react };
+  return { build, render, tick, react, photos };
 })();
 
 /* ================================================================== hype: lead changes, hot streaks, comebacks */
@@ -645,14 +649,14 @@ const Phone = (() => {
     $('#jf').onsubmit = e => { e.preventDefault(); const n = $('#jn').value.trim(); if(!n) return toast('Type your name first'); Me.set('name', n); $('#jn').blur(); Net.send({ t:'join', code, name:n, dev:Me.get('dev') }); };
   }
   function joined(){                                              // back again: bring the saved photo and look along
-    gone = null; if(sent) return; sent = true; const ph = Me.get('photo'); setTimeout(() => { const p = S && P(me); if(!p) return; if(ph && !p.photo) Photo8.again(); if(Me.get('avatar') || Me.get('color')) Net.send({ t:'profile', avatar:Me.get('avatar'), color:Me.get('color') }); Secret.resend(); }, 500);
+    gone = null; if(sent) return; sent = true; const ph = Me.get('photo'); setTimeout(() => { const p = S && P(me); if(!p) return; if(ph && (!p.photo || Photo8.pending())) Photo8.again(); if(Me.get('avatar') || Me.get('color')) Net.send({ t:'profile', avatar:Me.get('avatar'), color:Me.get('color') }); Secret.resend(); }, 500);
     try{ const w = () => navigator.wakeLock && !document.hidden && navigator.wakeLock.request('screen').catch(() => {}); w(); document.addEventListener('visibilitychange', w); }catch(e){}
   }
   function kicked(block){ gone = !!block; sent = false; shown = ''; render(); }
   function shell(root, p){
     if($('#pb') && root.dataset.me === me) return; root.dataset.me = me;
-    root.innerHTML = `<div class="bgfx">${shapes(7)}</div><header class="ptop"><span id="hav"></span><div class="hn"><b id="hname"></b><small id="hrank"></small></div><div class="hs"><b id="hscore">0</b><small>POINTS</small></div></header><div class="tbar" id="tbar"><i></i></div><main class="pbody" id="pb"></main><div class="netc" id="netc" role="status"></div><footer class="rbar" id="rbar"></footer><div id="ppause" hidden><b>PAUSED</b><span>Back in a moment…</span></div>`;
-    $('#rbar').innerHTML = (S.reactions || []).map(e => `<button data-r="${e}" aria-label="React">${Chars.sticker(e)}</button>`).join('');
+    root.innerHTML = `<div class="bgfx">${shapes(7)}</div><header class="ptop"><button id="hav" aria-label="Change my photo"></button><div class="hn"><b id="hname"></b><small id="hrank"></small></div><div class="hs"><b id="hscore">0</b><small>POINTS</small></div></header><div class="tbar" id="tbar"><i></i></div><main class="pbody" id="pb"></main><div class="netc" id="netc" role="status"></div><footer class="rbar" id="rbar"></footer><div id="ppause" hidden><b>PAUSED</b><span>Back in a moment…</span></div>`;
+    $('#hav').onclick = () => Photo8.open(); $('#rbar').innerHTML = (S.reactions || []).map(e => `<button data-r="${e}" aria-label="React">${Chars.sticker(e)}</button>`).join('');
     $('#rbar').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { Net.send({ t:'react', e:b.dataset.r }); b.classList.remove('fly'); void b.offsetWidth; b.classList.add('fly'); buzz(12); });
   }
   function header(p, hold){

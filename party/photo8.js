@@ -5,7 +5,7 @@ const Photo8 = (() => {
   const ZERO = { b:0, c:0, s:0, w:0, h:0, k:0, v:0 };
   const LOOKS = [['Original', {}], ['Bright', { b:16, c:6, s:8, h:10 }], ['Vivid', { c:16, s:34, k:20 }], ['Warm', { w:30, s:10, b:4 }], ['Cool', { w:-28, c:8 }], ['Soft', { c:-16, b:10, s:-6, h:18 }], ['Drama', { c:34, s:-14, v:44, k:30 }], ['Film', { c:-8, s:-22, w:18, v:28, h:12 }], ['Mono', { s:-100, c:14 }], ['Noir', { s:-100, c:42, v:52, k:24 }]];
   const ADJ = [['b', 'Brightness'], ['c', 'Contrast'], ['h', 'Shadows'], ['s', 'Colour'], ['w', 'Warmth'], ['k', 'Sharpness', 0], ['v', 'Vignette', 0]];
-  let el = null, src = null, st = null, tab = 'crop', raf = 0, saving = false;
+  let was8 = '', el = null, src = null, st = null, tab = 'crop', raf = 0, saving = false;
   const fresh = () => ({ z:1, x:.5, y:.5, r:0, q:0, f:0, a:Object.assign({}, ZERO), look:0, fr:'', fw:2 });
 
   /* ---------------------------------------------------------------- the original stays on this phone, so you can come back and change your mind */
@@ -43,7 +43,7 @@ const Photo8 = (() => {
     if(el) el.remove(); const p = P(me) || {}; el = document.createElement('div'); el.id = 'ed8'; el.style.setProperty('--c', p.color || '#2b3bff');
     el.innerHTML = `<header><button id="cx8">Cancel</button><b>Your photo</b><button id="ok8">Save</button></header><div class="vw8" id="vw8"><canvas id="cv8" width="720" height="720"></canvas><i class="gd8"></i></div>
       <nav>${[['crop', 'Crop'], ['look', 'Looks'], ['light', 'Adjust'], ['frame', 'Border']].map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('')}</nav><section id="pn8"></section>`;
-    document.body.append(el); el.querySelector('#cx8').onclick = close; el.querySelector('#ok8').onclick = () => save(); el.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.t; panel(); }); gestures(el.querySelector('#vw8')); panel(); redraw();
+    document.body.append(el); el.querySelector('#cx8').onclick = close; el.querySelector('#ok8').onclick = () => save(); el.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.t; panel(); }); gestures(el.querySelector('#vw8')); panel(); redraw(); was8 = JSON.stringify(st);
   }
   function panel(){
     el.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === tab)); const s = el.querySelector('#pn8'); el.dataset.tab = tab; s.scrollTop = 0;
@@ -71,24 +71,33 @@ const Photo8 = (() => {
   }
 
   /* ---------------------------------------------------------------- saving and sending */
-  async function save(quiet){
-    if(saving || !el || !src) return; saving = true; const b = el.querySelector('#ok8'); b.textContent = 'Saving…'; b.disabled = true;
+  /* Order matters: the TV gets a small copy right away over the game connection, then the full one. Storing it for next time comes last. */
+  async function save(){
+    if(saving || !el || !src) return; saving = true; const b = el.querySelector('#ok8'); b.textContent = 'Saving…'; b.disabled = true; let big, small, url, keep, from;
     try{
-      await new Promise(r => setTimeout(r, 30)); const c = canvas(OUT); grade(crop(c, OUT), OUT, st.a); let q = .93, big = await blob(c, q); while(big.size > 1100000 && q > .6) big = await blob(c, q -= .07);
-      const small = await blob(shrink(c, SMALL), .88), keep = Object.assign({}, st), isNew = st.isNew, sb = isNew ? await blob(src, .92) : null; delete keep.isNew;
-      const url = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(small); }); try{ Me.set('photo', url); }catch(e){} if(sb) await put('src', await pack(sb)); await put('big', await pack(big)); await put('st', keep);
-      close(); toast('Sending your photo…'); toast(await send(big, small, keep.fr, keep.fw) ? 'Looking good!' : 'That didn\'t send. Check your wifi, then tap Edit my photo and Save again.');
-    }catch(e){ if(el){ b.textContent = 'Save'; b.disabled = false; } toast('Something went wrong with that photo. Try again.'); }
-    saving = false;
+      await new Promise(r => setTimeout(r, 30)); const c = canvas(OUT); grade(crop(c, OUT), OUT, st.a); let q = .93; big = await blob(c, q); while(big.size > 1100000 && q > .6) big = await blob(c, q -= .07);
+      small = await blob(shrink(c, SMALL), .86); url = await dataUrl(small); for(let k = .8; url.length > 85000 && k > .3; k -= .12) url = await dataUrl(await blob(shrink(c, SMALL), k)); keep = Object.assign({}, st, { id:Date.now() }); from = st.isNew ? src : null; delete keep.isNew;
+    }catch(e){ saving = false; if(el){ b.textContent = 'Save'; b.disabled = false; } toast('Something went wrong with that photo. Try again.'); return; }
+    saving = false; close(); try{ Me.set('photo', url); Me.set('pid8', keep.id); Me.set('unsent', { id:keep.id, fr:keep.fr, fw:keep.fw }); }catch(e){} mem = { id:keep.id, big }; deliver(keep.id, big, small, url, keep.fr, keep.fw);
+    if(from) await put('src', await pack(await blob(from, .92))); await put('big', Object.assign(await pack(big), { id:keep.id })); await put('st', keep);
   }
-  async function send(big, small, fr, fw){
-    const seat = store.get('seat'); if(!seat) return false; const n = Math.random().toString(36).slice(2, 12), body = new Blob([small, big], { type:'text/plain' });
-    for(let i = 0; i < 5; i++){ try{ const a = new AbortController(), t = setTimeout(() => a.abort(), 25000), r = await fetch(`${Server.base}/face/${code}/${me}?k=${seat.key}&n=${n}&sm=${small.size}&f=${fr || ''}&w=${fw || 2}`, { method:'POST', body, signal:a.signal }); clearTimeout(t); if(r.ok) return true; if(r.status === 415 || r.status === 403) return false; }catch(e){} await new Promise(r => setTimeout(r, 700 * (i + 1))); }
-    return false;
+  const dataUrl = b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); });
+  /* the newest photo always wins: it cancels any older upload, and keeps trying until the server says it has it */
+  let job = 0, ctl = null, mem = null, quick = 0;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function deliver(id, big, small, url, fr, fw){
+    const my = ++job; if(ctl) ctl.abort(); if(url && quick !== id){ quick = id; Net.send({ t:'photo', data:url, f:fr || '', w:fw || 2, id }); toast('Your photo is on its way to the TV'); }
+    for(let i = 0; my === job; i++){
+      const seat = store.get('seat'); if(seat && me && Server.base){ const a = ctl = new AbortController(), t = setTimeout(() => a.abort(), 20000 + Math.min(i, 4) * 10000);
+        try{ const r = await fetch(`${Server.base}/face/${seat.code}/${seat.pid}?k=${seat.key}&n=${id}&sm=${small.size}&f=${fr || ''}&w=${fw || 2}`, { method:'POST', body:new Blob([small, big], { type:'text/plain' }), signal:a.signal }); clearTimeout(t); if(my !== job) return; if(r.ok){ Me.set('unsent', null); toast('Looking good!'); return; } if(r.status === 415){ Me.set('unsent', null); return; } }catch(e){ clearTimeout(t); } }
+      if(my !== job) return; await wait(Math.min(15000, 1200 * (i + 1)));
+    }
   }
-  /* back for another night: the photo comes along by itself */
-  async function again(){ const s = await get('st') || {}, sm = Me.get('photo'); let big = unpack(await get('big')); if(!sm) return; try{ const small = await blob(shrink(await load(sm), SMALL), .88); if(!big) big = await blob(shrink(await load(sm), OUT), .92); await send(big, small, s.fr, s.fw); }catch(e){} }
-  /* a game started while they were editing: keep what they had and get out of the way */
-  function phase(ph){ if(el && !saving && !/^(lobby|menu)$/.test(ph)) save(true); }
-  return { open, again, forget, phase, get busy(){ return !!el; } };
+  /* back for another night, or an upload that never made it: send the newest photo by itself */
+  async function again(){ const id = Me.get('pid8') || 0, url = Me.get('photo'), u = Me.get('unsent'); if(!url) return; const s = await Promise.race([get('st'), wait(1500)]) || {}, f = u || s; try{ const small = await blob(shrink(await load(url), SMALL), .88); let big = mem && mem.id === id ? mem.big : null; if(!big){ const o = await Promise.race([get('big'), wait(2500)]); if(o && (!id || !o.id || o.id === id)) big = unpack(o); } if(!big) big = await blob(shrink(await load(url), OUT), .92); deliver(id || Date.now(), big, small, url, f.fr, f.fw); }catch(e){} }
+  const pending = () => !!Me.get('unsent'), drop = () => { job++; if(ctl) ctl.abort(); Me.set('unsent', null); return forget(); };
+  /* you can edit in the middle of a game too. If a question comes up, it saves what you had and gets out of the way */
+  let ph0 = ''; function phase(ph){ const was = ph0; ph0 = ph; if(el && !saving && ph !== was && /_(q|w|v|fw|fv|clue|write|vote|guess|d|c|p|s|b|f|n|talk|e|m|j)$/.test(ph)) st.isNew || touched() ? save() : close(); }
+  const touched = () => JSON.stringify(st) !== was8;
+  return { open, again, pending, forget:drop, phase, get busy(){ return !!el; } };
 })();

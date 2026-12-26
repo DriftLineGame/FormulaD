@@ -14,7 +14,7 @@ import packs as PK
 import voice as VC
 import profiles as PROF
 
-VERSION = "8.2"
+VERSION = "8.3"
 PORT = 8768
 FAST = os.environ.get("PARTY_FAST") == "1"          # tests: short timers
 ALLOWED_ORIGINS = {"https://driftlinegame.github.io", "http://localhost:8000", "http://127.0.0.1:8000"}
@@ -1271,8 +1271,13 @@ async def handle(ws, me, m, ip):
             except Exception:
                 raw = b""
             if raw[:2] == b"\xff\xd8":
+                n = str(m.get("id", ""))[:20]
+                if n and n == p.get("face_n"):                    # the full copy beat this one here
+                    return None
                 PHOTOS[(room.code, pid)] = (raw, raw)
-                p["photo"] = p.get("photo", 0) + 1
+                p["photo"] = photo_ver(p)
+                p["fr"] = m.get("f") if m.get("f") in FRAMES else ""
+                p["fw"] = m["w"] if m.get("w") in (1, 2, 3) else 2
                 return await broadcast(room)
         return await send(ws, t="error", msg="That photo didn't work. Try another.")
     if t == "photo_clear":
@@ -1553,6 +1558,11 @@ async def photo(request):
                         **({"Access-Control-Allow-Origin": request.headers["Origin"]} if request.headers.get("Origin") in ALLOWED_ORIGINS else {})))
 
 
+def photo_ver(p):
+    """never the same number twice, so no screen can show an old saved copy"""
+    return max(p.get("photo", 0) + 1, int(time.time() * 10) % 10**10)
+
+
 FRAMES = ("", "white", "black", "gold", "scode", "neon", "rainbow", "candy", "wood", "film", "stripe", "none")
 
 
@@ -1574,7 +1584,7 @@ async def face_in(request):
     if p.get("face_n") != q.get("n") or not q.get("n"):          # a repeated upload changes nothing
         p["face_n"] = q.get("n")
         PHOTOS[(room.code, p["pid"])] = (big, small)
-        p["photo"] = p.get("photo", 0) + 1
+        p["photo"] = photo_ver(p)
         p["fr"] = q.get("f") if q.get("f") in FRAMES else ""
         p["fw"] = int(q["w"]) if q.get("w") in ("1", "2", "3") else 2
         await broadcast(room)
